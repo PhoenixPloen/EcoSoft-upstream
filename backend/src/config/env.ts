@@ -1,0 +1,188 @@
+import dotenv from 'dotenv';
+import { z } from 'zod';
+import { parsePriorityConfig, type PriorityConfig } from '../modules/priority/priority.config.js';
+
+// Load `.env` for CLI scripts and local development. In CI/production the
+// variables come from the platform and dotenv is a no-op.
+dotenv.config({ quiet: true });
+
+const LOG_LEVELS = ['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent'] as const;
+
+const REQUIRED_VARIABLES = [
+  'DATABASE_URL',
+  'JWT_SECRET',
+  'S3_ENDPOINT',
+  'S3_ACCESS_KEY',
+  'S3_SECRET_KEY',
+  'S3_BUCKET',
+] as const;
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+  DATABASE_URL: z
+    .string()
+    .min(1)
+    .refine(
+      (value) => /^postgres(ql)?:\/\//i.test(value),
+      'DATABASE_URL must be a postgres:// or postgresql:// URL',
+    ),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters long'),
+  S3_ENDPOINT: z.url('S3_ENDPOINT must be a valid URL'),
+  S3_REGION: z.string().min(1).default('us-east-1'),
+  S3_ACCESS_KEY: z.string().min(1, 'S3_ACCESS_KEY is required'),
+  S3_SECRET_KEY: z.string().min(1, 'S3_SECRET_KEY is required'),
+  S3_BUCKET: z.string().min(1, 'S3_BUCKET is required'),
+  PUBLIC_BASE_URL: z.url('PUBLIC_BASE_URL must be a valid URL').default('http://localhost:3000'),
+  LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
+  CORS_ORIGINS: z.string().default('http://localhost:3000'),
+  /**
+   * Google OAuth 2.0 "Web application" client ID used to validate the `aud`
+   * claim of Google ID tokens. Empty disables Google sign-in: the endpoint
+   * answers 500 INTERNAL with a safe, fixed message.
+   */
+  GOOGLE_WEB_CLIENT_ID: z.string().trim().default(''),
+});
+
+export type LogLevel = (typeof LOG_LEVELS)[number];
+export type NodeEnv = 'development' | 'test' | 'production';
+
+export interface S3Config {
+  readonly endpoint: string;
+  readonly region: string;
+  readonly accessKey: string;
+  readonly secretKey: string;
+  readonly bucket: string;
+}
+
+export interface AppConfig {
+  readonly nodeEnv: NodeEnv;
+  readonly port: number;
+  readonly databaseUrl: string;
+  readonly jwtSecret: string;
+  readonly s3: S3Config;
+  readonly publicBaseUrl: string;
+  readonly logLevel: LogLevel;
+  readonly corsOrigins: readonly string[];
+  /** Google Web client ID for ID token verification; empty = Google disabled. */
+  readonly googleWebClientId: string;
+  /** Validated priority engine configuration (D3). */
+  readonly priority: PriorityConfig;
+  readonly isDevelopment: boolean;
+  readonly isTest: boolean;
+  readonly isProduction: boolean;
+}
+
+export type EnvSource = Record<string, string | undefined>;
+
+/**
+ * Validates and normalizes the process environment.
+ *
+ * Throws an `Error` with a readable, multi-line message listing every invalid
+ * variable when the configuration is incomplete. Secret values are never
+ * included in the message.
+ */
+export function parseConfig(env: EnvSource = process.env): AppConfig {
+  const missing = REQUIRED_VARIABLES.filter((key) => (env[key] ?? '').trim() === '');
+  if (missing.length > 0) {
+    throw new Error(
+      [
+        'Invalid environment configuration:',
+        `  - Missing required variables: ${missing.join(', ')}`,
+        '  - Copy backend/.env.example to backend/.env and fill in the values.',
+      ].join('\n'),
+    );
+  }
+
+  const parsed = envSchema.safeParse(env);
+  if (!parsed.success) {
+    const details = parsed.error.issues
+      .map((issue) => {
+        const path = issue.path.join('.') || '(root)';
+        return `  - ${path}: ${issue.message}`;
+      })
+      .join('\n');
+    throw new Error(`Invalid environment configuration:\n${details}`);
+  }
+
+  const values = parsed.data;
+  const corsOrigins = parseCorsOrigins(values.CORS_ORIGINS);
+
+  return {
+    nodeEnv: values.NODE_ENV,
+    port: values.PORT,
+    databaseUrl: values.DATABASE_URL,
+    jwtSecret: values.JWT_SECRET,
+    s3: {
+      endpoint: values.S3_ENDPOINT,
+      region: values.S3_REGION,
+      accessKey: values.S3_ACCESS_KEY,
+      secretKey: values.S3_SECRET_KEY,
+      bucket: values.S3_BUCKET,
+    },
+    publicBaseUrl: values.PUBLIC_BASE_URL.replace(/\/+$/, ''),
+    logLevel: values.LOG_LEVEL,
+    corsOrigins,
+    googleWebClientId: values.GOOGLE_WEB_CLIENT_ID,
+    priority: parsePriorityConfig(env),
+    isDevelopment: values.NODE_ENV === 'development',
+    isTest: values.NODE_ENV === 'test',
+    isProduction: values.NODE_ENV === 'production',
+  };
+}
+
+function parseCorsOrigins(raw: string): string[] {
+  const origins = raw
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0);
+
+  if (origins.length === 0) {
+    throw new Error(
+      'Invalid environment configuration:\n  - CORS_ORIGINS: at least one origin is required',
+    );
+  }
+
+  const normalized: string[] = [];
+  for (const origin of origins) {
+    if (origin === '*') {
+      throw new Error(
+        'Invalid environment configuration:\n  - CORS_ORIGINS: wildcard "*" is not allowed; list explicit origins',
+      );
+    }
+    let url: URL;
+    try {
+      url = new URL(origin);
+    } catch {
+      throw new Error(
+        `Invalid environment configuration:\n  - CORS_ORIGINS: "${origin}" is not a valid http(s) origin`,
+      );
+    }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      throw new Error(
+        `Invalid environment configuration:\n  - CORS_ORIGINS: "${origin}" must use http or https`,
+      );
+    }
+    if (url.pathname !== '/' || url.search !== '' || url.hash !== '') {
+      throw new Error(
+        `Invalid environment configuration:\n  - CORS_ORIGINS: "${origin}" must be an origin without path, query or hash`,
+      );
+    }
+    normalized.push(url.origin);
+  }
+
+  return normalized;
+}
+
+let cachedConfig: AppConfig | undefined;
+
+/** Loads and caches the configuration for the current process. */
+export function loadConfig(): AppConfig {
+  cachedConfig ??= parseConfig(process.env);
+  return cachedConfig;
+}
+
+/** Clears the cached configuration. Intended for tests. */
+export function resetConfigCache(): void {
+  cachedConfig = undefined;
+}

@@ -1,0 +1,52 @@
+package com.ecosoft.app.core.navigation
+
+/** Route constants for the navigation shell (D1 shell + D2 auth). */
+object Destinations {
+    const val SPLASH = "splash"
+
+    const val LOGIN = "auth/login"
+    const val REGISTER = "auth/register"
+    const val PRIVACY = "auth/privacy"
+
+    const val CITIZEN_GRAPH = "citizen"
+    const val CITIZEN_HOME = "citizen/home"
+    const val CITIZEN_MAP = "citizen/map"
+    const val CITIZEN_PROFILE = "citizen/profile"
+
+    const val MUNICIPAL_GRAPH = "municipal"
+    const val MUNICIPAL_INBOX = "municipal/inbox"
+    const val MUNICIPAL_MAP = "municipal/map"
+    const val MUNICIPAL_PROFILE = "municipal/profile"
+    const val MUNICIPAL_REPORT_DETAIL = "municipal/reports/{reportId}"
+    const val ZONES = "municipal/zones"
+
+    const val MY_REPORTS = "reports/mine"
+    const val PENDING = "reports/pending"
+    const val CATEGORIES = "categories"
+
+    const val REPORT_DETAIL = "reports/{reportId}"
+    fun reportDetail(reportId: String): String = "reports/$reportId"
+
+    fun municipalReport(reportId: String): String = "municipal/reports/$reportId"
+
+    const val CAMERA = "capture/camera"
+    const val CONFIRM = "capture/confirm/{draftId}"
+    fun confirm(draftId: String): String = "capture/confirm/$draftId"
+
+    const val SUCCESS =
+        "capture/success/{reportId}?priority={priority}&score={score}&category={category}&queued={queued}"
+    fun success(
+        reportId: String,
+        priority: String,
+        score: String,
+        category: String,
+        queued: Boolean,
+    ): String = "capture/success/$reportId?priority=$priority&score=$score" +
+        "&category=${java.net.URLEncoder.encode(category, "UTF-8")}&queued=$queued"
+
+    const val GALLERY = "debug/gallery"
+
+    const val DEEP_LINK_REPORT = "ecosoft://reports/{reportId}"
+
+    val AUTH_ROUTES = setOf(LOGIN, REGISTER, PRIVACY)
+}

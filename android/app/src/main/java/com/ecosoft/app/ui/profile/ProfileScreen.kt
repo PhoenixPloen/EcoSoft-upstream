@@ -1,0 +1,267 @@
+package com.ecosoft.app.ui.profile
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ecosoft.app.BuildConfig
+import com.ecosoft.app.core.designsystem.component.EcoCard
+import com.ecosoft.app.core.designsystem.component.EcoDialog
+import com.ecosoft.app.core.designsystem.component.EcoSnackbar
+import com.ecosoft.app.core.designsystem.component.EcoTextAction
+import com.ecosoft.app.core.designsystem.icon.EcoIcons
+import com.ecosoft.app.core.designsystem.theme.EcoShape
+import com.ecosoft.app.core.designsystem.theme.EcoSpacing
+import com.ecosoft.app.core.designsystem.theme.EcoTheme
+import com.ecosoft.app.core.designsystem.theme.EcoType
+import com.ecosoft.app.domain.model.UserRole
+
+/**
+ * Perfil (D2-T10): avatar con inicial, identidad, rol, accesos futuros y
+ * cierre de sesión con confirmación. En debug mantiene la galería de D1.
+ */
+@Composable
+fun ProfileScreen(
+    destinations: List<com.ecosoft.app.core.designsystem.component.EcoBottomDestination>,
+    selectedRoute: String?,
+    onSelect: (String) -> Unit,
+    onOpenGallery: (() -> Unit)?,
+    onOpenReports: (() -> Unit)? = null,
+    onOpenZones: (() -> Unit)? = null,
+    viewModel: ProfileViewModel = hiltViewModel(),
+) {
+    val user by viewModel.user.collectAsStateWithLifecycle()
+    val deleting by viewModel.deleting.collectAsStateWithLifecycle()
+    val deleteError by viewModel.deleteError.collectAsStateWithLifecycle()
+    var logoutDialog by remember { mutableStateOf(false) }
+    var deleteDialog by remember { mutableStateOf(false) }
+
+    com.ecosoft.app.ui.common.EcoShell(
+        title = "Perfil",
+        destinations = destinations,
+        selectedRoute = selectedRoute,
+        onSelect = onSelect,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(EcoSpacing.page),
+            verticalArrangement = Arrangement.spacedBy(EcoSpacing.md),
+        ) {
+            val current = user
+            if (current == null) {
+                com.ecosoft.app.core.designsystem.component.EcoLoading(rows = 2)
+            } else {
+                EcoCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.primaryContainer,
+                                    RoundedCornerShape(28.dp),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = current.initial,
+                                style = EcoType.headlineMd,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                        Spacer(Modifier.width(EcoSpacing.md))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = current.displayName,
+                                style = EcoType.titleMd,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = current.email,
+                                style = EcoType.bodySm,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(EcoSpacing.sm))
+                    Row(
+                        modifier = Modifier
+                            .background(
+                                MaterialTheme.colorScheme.secondaryContainer,
+                                EcoShape.default,
+                            )
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = current.role.label,
+                            style = EcoType.labelMd,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+
+                if (onOpenReports != null) {
+                    ProfileRow(
+                        icon = EcoIcons.Map,
+                        title = "Mis reportes",
+                        subtitle = "Historial y estado de tus reportes",
+                        onClick = onOpenReports,
+                    )
+                }
+                if (onOpenZones != null) {
+                    ProfileRow(
+                        icon = EcoIcons.Map,
+                        title = "Zonas sensibles",
+                        subtitle = "Colegios, agua y salud que elevan la prioridad",
+                        onClick = onOpenZones,
+                    )
+                }
+                ProfileRow(
+                    icon = EcoIcons.Info,
+                    title = "Privacidad",
+                    subtitle = "Datos, ubicación e imágenes",
+                    onClick = null,
+                )
+                if (onOpenGallery != null) {
+                    ProfileRow(
+                        icon = EcoIcons.Filter,
+                        title = "Galería de componentes",
+                        subtitle = "Contrato visual · solo debug",
+                        onClick = onOpenGallery,
+                    )
+                }
+
+                ProfileRow(
+                    icon = EcoIcons.Delete,
+                    title = "Eliminar cuenta",
+                    subtitle = "Borra tu identidad y cierra la sesión",
+                    onClick = { deleteDialog = true },
+                )
+                if (deleteError != null) {
+                    EcoSnackbar(
+                        message = deleteError!!,
+                        modifier = Modifier.padding(top = EcoSpacing.sm),
+                    )
+                }
+                EcoTextAction(
+                    text = "Cerrar sesión",
+                    onClick = { logoutDialog = true },
+                )
+                Text(
+                    text = "EcoSoft ${BuildConfig.VERSION_NAME} (${if (BuildConfig.DEBUG) "debug" else "release"})",
+                    style = EcoType.caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+
+    if (deleteDialog) {
+        EcoDialog(
+            title = "¿Eliminar tu cuenta?",
+            text = "Se borrarán tu nombre, correo y credenciales, y se cerrará la sesión. Tus reportes se conservan sin vínculo identificable. Esta acción no se puede deshacer.",
+            confirmLabel = if (deleting) "Eliminando…" else "Eliminar cuenta",
+            onConfirm = {
+                if (!deleting) {
+                    deleteDialog = false
+                    viewModel.deleteAccount()
+                }
+            },
+            onDismissRequest = {
+                if (!deleting) deleteDialog = false
+            },
+            dismissLabel = "Cancelar",
+            destructive = true,
+        )
+    }
+
+    if (logoutDialog) {
+        EcoDialog(
+            title = "¿Cerrar sesión?",
+            text = "Tendrás que ingresar de nuevo para reportar.",
+            confirmLabel = "Cerrar sesión",
+            onConfirm = {
+                logoutDialog = false
+                viewModel.logout()
+            },
+            onDismissRequest = { logoutDialog = false },
+            dismissLabel = "Cancelar",
+            destructive = true,
+        )
+    }
+}
+
+@Composable
+private fun ProfileRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: (() -> Unit)?,
+) {
+    EcoCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(EcoSpacing.md))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = EcoType.titleMd,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = subtitle,
+                    style = EcoType.bodySm,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (onClick != null) {
+                Icon(
+                    imageVector = EcoIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}

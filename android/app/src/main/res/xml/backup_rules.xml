@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Reports, tokens and cached photos are local-only; D2 adds the secure session store. -->
+    <exclude domain="root" path="." />
+</full-backup-content>

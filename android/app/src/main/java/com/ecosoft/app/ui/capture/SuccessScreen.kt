@@ -1,0 +1,120 @@
+package com.ecosoft.app.ui.capture
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.ecosoft.app.core.designsystem.component.EcoPrimaryButton
+import com.ecosoft.app.core.designsystem.component.EcoSecondaryButton
+import com.ecosoft.app.core.designsystem.icon.EcoIcons
+import com.ecosoft.app.core.designsystem.theme.EcoShape
+import com.ecosoft.app.core.designsystem.theme.EcoSpacing
+import com.ecosoft.app.core.designsystem.theme.EcoTheme
+import com.ecosoft.app.core.designsystem.theme.EcoType
+import com.ecosoft.app.domain.model.Priority
+
+/**
+ * Capture result (D4-T7): priority calculated by the server, or the queued
+ * state when there is no connectivity (D6 will sync it).
+ */
+@Composable
+fun SuccessScreen(
+    priority: Priority,
+    score: Double,
+    categoryName: String,
+    queued: Boolean,
+    onBackHome: () -> Unit,
+    onViewPending: () -> Unit,
+) {
+    val formattedScore = remember(score) {
+        String.format(java.util.Locale.getDefault(), "%.1f", score)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(EcoSpacing.page),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(88.dp)
+                .background(EcoTheme.colors.successContainer, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (queued) EcoIcons.Schedule else EcoIcons.CheckCircle,
+                contentDescription = if (queued) "Guardado pendiente" else "Reporte recibido",
+                tint = EcoTheme.colors.onSuccessContainer,
+                modifier = Modifier.size(44.dp),
+            )
+        }
+        Spacer(Modifier.height(EcoSpacing.lg))
+        Text(
+            text = if (queued) "Pendiente de envío" else "¡Reporte recibido!",
+            style = EcoType.headlineMd,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(EcoSpacing.sm))
+        Text(
+            text = if (queued) {
+                "Guardamos tu reporte en el dispositivo. Se enviará automáticamente cuando recuperes conexión."
+            } else {
+                "Tu reporte fue recibido con éxito y asignado a la brigada municipal para su pronta atención."
+            },
+            style = EcoType.bodyMd,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(EcoSpacing.lg))
+
+        if (!queued) {
+            Surface(
+                shape = EcoShape.lg,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(EcoSpacing.md),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = categoryName,
+                        style = EcoType.titleMd,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Prioridad ${priority.label.lowercase()} · $formattedScore puntos",
+                        style = EcoType.bodySm,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(EcoSpacing.xl))
+        }
+
+        EcoPrimaryButton(text = "Volver al inicio", onClick = onBackHome, fullWidth = true)
+        if (queued) {
+            Spacer(Modifier.height(EcoSpacing.sm))
+            EcoSecondaryButton(text = "Ver pendientes", onClick = onViewPending, fullWidth = true)
+        }
+    }
+}

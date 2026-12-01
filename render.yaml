@@ -1,0 +1,51 @@
+# Render Blueprint (D9) — free web service + free PostgreSQL.
+# Create the Cloudflare R2 bucket separately and fill the S3_* secrets in the
+# Render dashboard; they are intentionally not stored in this file.
+services:
+  - type: web
+    name: ecosoft-api
+    runtime: node
+    plan: free
+    region: oregon
+    rootDir: backend
+    branch: main
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node dist/server.js
+    healthCheckPath: /healthz
+    maxShutdownDelaySeconds: 15
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: LOG_LEVEL
+        value: info
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ecosoft-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_REGION
+        value: auto
+      - key: S3_ACCESS_KEY
+        sync: false
+      - key: S3_SECRET_KEY
+        sync: false
+      - key: S3_BUCKET
+        value: ecosoft-prod
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: GOOGLE_WEB_CLIENT_ID
+        sync: false
+
+databases:
+  - name: ecosoft-db
+    plan: free
+    region: oregon
+    postgresMajorVersion: "16"
+    databaseName: ecosoft

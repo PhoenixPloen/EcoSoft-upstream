@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launch surface follows the system; Compose paints the rest. -->
+    <style name="Theme.EcoSoft" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ecosoft_surface</item>
+        <item name="android:statusBarColor">@color/ecosoft_surface</item>
+        <item name="android:navigationBarColor">@color/ecosoft_surface</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>
