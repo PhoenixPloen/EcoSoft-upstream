@@ -57,6 +57,8 @@ fun ProfileScreen(
     onOpenGallery: (() -> Unit)?,
     onOpenReports: (() -> Unit)? = null,
     onOpenZones: (() -> Unit)? = null,
+    onOpenInfo: ((String?) -> Unit)? = null,
+    onOpenNotifications: (() -> Unit)? = null,
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val user by viewModel.user.collectAsStateWithLifecycle()
@@ -64,6 +66,7 @@ fun ProfileScreen(
     val deleteError by viewModel.deleteError.collectAsStateWithLifecycle()
     var logoutDialog by remember { mutableStateOf(false) }
     var deleteDialog by remember { mutableStateOf(false) }
+    val unreadCount by viewModel.unreadCount.collectAsStateWithLifecycle()
 
     com.ecosoft.app.ui.common.EcoShell(
         title = "Perfil",
@@ -151,11 +154,28 @@ fun ProfileScreen(
                         onClick = onOpenZones,
                     )
                 }
+                if (onOpenNotifications != null) {
+                    val unread = unreadCount
+                    ProfileRow(
+                        icon = EcoIcons.Notifications,
+                        title = "Notificaciones",
+                        subtitle = if (unread > 0) "$unread sin leer" else "Bandeja y avisos de estado",
+                        onClick = onOpenNotifications,
+                    )
+                }
+                if (onOpenInfo != null) {
+                    ProfileRow(
+                        icon = EcoIcons.Info,
+                        title = "Cómo funciona EcoSoft",
+                        subtitle = "Prioridad, residuos, zonas y datos",
+                        onClick = { onOpenInfo(null) },
+                    )
+                }
                 ProfileRow(
                     icon = EcoIcons.Info,
                     title = "Privacidad",
                     subtitle = "Datos, ubicación e imágenes",
-                    onClick = null,
+                    onClick = onOpenInfo?.let { open -> { open("privacy") } },
                 )
                 if (onOpenGallery != null) {
                     ProfileRow(

@@ -1,0 +1,7 @@
+# ML Kit ships consumer rules, but with R8 full mode (AGP 9) the vision
+# internals were optimized in a way that NPEs inside zzmj.<init> when the
+# labeler is created in release builds. Keep the SDK and its internal
+# implementation classes intact; they are small compared to the native model.
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_** { *; }
+-dontwarn com.google.mlkit.**

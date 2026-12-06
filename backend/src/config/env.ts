@@ -42,6 +42,16 @@ const envSchema = z.object({
    * answers 500 INTERNAL with a safe, fixed message.
    */
   GOOGLE_WEB_CLIENT_ID: z.string().trim().default(''),
+  /**
+   * D8 push. When the service-account JSON is absent the worker drains the
+   * outbox as `failed('push_disabled')`: the in-app inbox still has every
+   * notification, so the demo never depends on FCM credentials.
+   */
+  FIREBASE_SERVICE_ACCOUNT_JSON: z.string().trim().default(''),
+  PUSH_DISABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
 export type LogLevel = (typeof LOG_LEVELS)[number];
@@ -66,6 +76,13 @@ export interface AppConfig {
   readonly corsOrigins: readonly string[];
   /** Google Web client ID for ID token verification; empty = Google disabled. */
   readonly googleWebClientId: string;
+  /**
+   * Firebase service-account JSON (raw or base64) used to sign FCM HTTP v1
+   * tokens. Empty disables push delivery.
+   */
+  readonly firebaseServiceAccountJson: string;
+  /** Hard override that disables FCM delivery even with credentials. */
+  readonly pushDisabled: boolean;
   /** Validated priority engine configuration (D3). */
   readonly priority: PriorityConfig;
   readonly isDevelopment: boolean;
@@ -124,6 +141,8 @@ export function parseConfig(env: EnvSource = process.env): AppConfig {
     logLevel: values.LOG_LEVEL,
     corsOrigins,
     googleWebClientId: values.GOOGLE_WEB_CLIENT_ID,
+    firebaseServiceAccountJson: decodeServiceAccount(values.FIREBASE_SERVICE_ACCOUNT_JSON),
+    pushDisabled: values.PUSH_DISABLED,
     priority: parsePriorityConfig(env),
     isDevelopment: values.NODE_ENV === 'development',
     isTest: values.NODE_ENV === 'test',
@@ -172,6 +191,20 @@ function parseCorsOrigins(raw: string): string[] {
   }
 
   return normalized;
+}
+
+/**
+ * Accepts the service-account JSON inline (Render secret) or base64-encoded
+ * (easier to paste). Returns '' untouched when absent.
+ */
+function decodeServiceAccount(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed === '' || trimmed.startsWith('{')) return trimmed;
+  try {
+    return Buffer.from(trimmed, 'base64').toString('utf8');
+  } catch {
+    return trimmed;
+  }
 }
 
 let cachedConfig: AppConfig | undefined;

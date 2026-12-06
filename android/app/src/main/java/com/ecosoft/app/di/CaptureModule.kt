@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.ecosoft.app.core.network.CatalogApi
 import com.ecosoft.app.core.network.MunicipalApi
+import com.ecosoft.app.core.network.NotificationsApi
 import com.ecosoft.app.core.network.ReportApi
 import com.ecosoft.app.data.catalog.CatalogRepositoryImpl
 import com.ecosoft.app.data.drafts.CatalogCacheDao
@@ -11,6 +12,7 @@ import com.ecosoft.app.data.drafts.DraftReportDao
 import com.ecosoft.app.data.drafts.EcoDatabase
 import com.ecosoft.app.data.drafts.RoomDraftRepository
 import com.ecosoft.app.data.municipal.MunicipalRepositoryImpl
+import com.ecosoft.app.data.notifications.NotificationsRepositoryImpl
 import com.ecosoft.app.data.location.FusedLocationProvider
 import com.ecosoft.app.data.location.LocationProvider
 import com.ecosoft.app.data.reports.ReportRepositoryImpl
@@ -20,6 +22,7 @@ import com.ecosoft.app.data.sync.ReportSyncScheduler
 import com.ecosoft.app.data.sync.SyncTrigger
 import com.ecosoft.app.data.reports.ReportsQueryRepositoryImpl
 import com.ecosoft.app.domain.repository.MunicipalRepository
+import com.ecosoft.app.domain.repository.NotificationsRepository
 import com.ecosoft.app.domain.repository.ReportsQueryRepository
 import com.ecosoft.app.data.vision.ImageLabelerClient
 import com.ecosoft.app.data.vision.MlKitImageLabelerClient
@@ -72,6 +75,11 @@ object CaptureProvidesModule {
     fun provideMunicipalApi(retrofit: Retrofit): MunicipalApi =
         retrofit.create(MunicipalApi::class.java)
 
+    @Provides
+    @Singleton
+    fun provideNotificationsApi(retrofit: Retrofit): NotificationsApi =
+        retrofit.create(NotificationsApi::class.java)
+
     /**
      * Separate client for presigned PUTs: the storage signature authorizes the
      * request, so our Authorization header and refresh authenticator must NOT
@@ -122,6 +130,12 @@ abstract class CaptureBindingsModule {
     @Binds
     @Singleton
     abstract fun bindMunicipalRepository(impl: MunicipalRepositoryImpl): MunicipalRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindNotificationsRepository(
+        impl: NotificationsRepositoryImpl,
+    ): NotificationsRepository
 
     @Binds
     @Singleton

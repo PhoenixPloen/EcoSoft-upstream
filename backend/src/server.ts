@@ -4,6 +4,7 @@ import { loadConfig } from './config/env.js';
 import { closePool } from './db/pool.js';
 import { createLogger } from './lib/logger.js';
 import { startPriorityJobWorker } from './modules/priority/priority.jobs.js';
+import { startNotificationJobWorker } from './modules/notifications/notifications.jobs.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
@@ -29,9 +30,12 @@ async function main(): Promise<void> {
 
   // D3 priority queue worker: only here, never in createApp or tests.
   const worker = startPriorityJobWorker({ logger });
+  // D8 FCM outbox worker: same lifecycle rules as the priority worker.
+  const notificationsWorker = startNotificationJobWorker({ logger });
 
   server.on('error', (error: NodeJS.ErrnoException) => {
     worker.stop();
+    notificationsWorker.stop();
     if (error.code === 'EADDRINUSE') {
       logger.fatal({ port: config.port }, 'port is already in use');
     } else {
@@ -50,6 +54,7 @@ async function main(): Promise<void> {
     }
     shuttingDown = true;
     worker.stop();
+    notificationsWorker.stop();
     logger.info({ signal }, 'graceful shutdown started');
 
     const forceExit = setTimeout(() => {

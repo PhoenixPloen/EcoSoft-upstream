@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
     private fun captureDeepLink(intent: Intent?) {
         val data = intent?.data ?: return
         if (data.scheme == "ecosoft" && data.host == "reports") {
-            sessionManager.pendingReportId = data.lastPathSegment
+            sessionManager.offerReportDeepLink(data.lastPathSegment ?: return)
         }
     }
 }

@@ -23,6 +23,10 @@ object Destinations {
     const val MY_REPORTS = "reports/mine"
     const val PENDING = "reports/pending"
     const val CATEGORIES = "categories"
+    const val NOTIFICATIONS = "notifications"
+    const val INFO = "info?section={section}"
+    fun info(section: String? = null): String =
+        if (section.isNullOrBlank()) "info" else "info?section=$section"
 
     const val REPORT_DETAIL = "reports/{reportId}"
     fun reportDetail(reportId: String): String = "reports/$reportId"

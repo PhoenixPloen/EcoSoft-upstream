@@ -1,6 +1,7 @@
 package com.ecosoft.app.ui.map
 
 import com.ecosoft.app.core.network.DomainError
+import com.ecosoft.app.data.location.LocationProvider
 import com.ecosoft.app.data.map.MapFocusHolder
 import com.ecosoft.app.domain.model.CategoryRef
 import com.ecosoft.app.domain.model.GeoPoint
@@ -46,6 +47,17 @@ class MapViewModelTest {
         override fun mediaUrl(path: String?): String? = path
     }
 
+    private class FakeLocation(
+        var point: GeoPoint? = GeoPoint(4.65, -74.05, 5f, 0),
+    ) : LocationProvider {
+        var calls = 0
+
+        override suspend fun current(): GeoPoint? {
+            calls += 1
+            return point
+        }
+    }
+
     private fun summary(id: String, lat: Double, lng: Double, priority: Priority = Priority.HIGH) = ReportSummary(
         id = id,
         thumbUrl = null,
@@ -72,7 +84,7 @@ class MapViewModelTest {
     @Test
     fun `loads clusters after the debounce`() {
         val fake = FakeReports(ReportQueryResult(listOf(summary("a", 4.711, -74.072), summary("b", 4.7111, -74.0721)), 2, false))
-        val vm = MapViewModel(fake, MapFocusHolder())
+        val vm = MapViewModel(fake, MapFocusHolder(), FakeLocation())
         dispatcher.scheduler.advanceTimeBy(600)
         dispatcher.scheduler.advanceUntilIdle()
         assertEquals(2, vm.state.value.reports.size)
@@ -84,7 +96,7 @@ class MapViewModelTest {
     @Test
     fun `too many results flag is exposed`() {
         val fake = FakeReports(ReportQueryResult(listOf(summary("a", 4.711, -74.072)), 900, true))
-        val vm = MapViewModel(fake, MapFocusHolder())
+        val vm = MapViewModel(fake, MapFocusHolder(), FakeLocation())
         dispatcher.scheduler.advanceTimeBy(600)
         dispatcher.scheduler.advanceUntilIdle()
         assertTrue(vm.state.value.tooMany)
@@ -93,7 +105,7 @@ class MapViewModelTest {
     @Test
     fun `priority filter reaches the repository`() {
         val fake = FakeReports()
-        val vm = MapViewModel(fake, MapFocusHolder())
+        val vm = MapViewModel(fake, MapFocusHolder(), FakeLocation())
         dispatcher.scheduler.advanceTimeBy(600)
         dispatcher.scheduler.advanceUntilIdle()
         vm.setPriorityFilter(Priority.MEDIUM)
@@ -110,7 +122,7 @@ class MapViewModelTest {
     @Test
     fun `network error keeps the map usable and offers retry`() {
         val fake = FakeReports(failure = DomainError.Network)
-        val vm = MapViewModel(fake, MapFocusHolder())
+        val vm = MapViewModel(fake, MapFocusHolder(), FakeLocation())
         dispatcher.scheduler.advanceTimeBy(600)
         dispatcher.scheduler.advanceUntilIdle()
         assertEquals("Sin conexión. No pudimos cargar el mapa.", vm.state.value.error)
@@ -126,8 +138,71 @@ class MapViewModelTest {
     @Test
     fun `focus holder centers the first viewport`() {
         val holder = MapFocusHolder().apply { set(4.65, -74.05) }
-        val vm = MapViewModel(FakeReports(), holder)
+        val vm = MapViewModel(FakeReports(), holder, FakeLocation())
         assertEquals(4.65, (vm.state.value.viewport.north + vm.state.value.viewport.south) / 2, 0.0001)
         assertEquals(15.5f, vm.state.value.viewport.zoom)
+    }
+
+    @Test
+    fun `center on user moves the viewport and emits a focus request`() {
+        val vm = MapViewModel(
+            FakeReports(),
+            MapFocusHolder(),
+            FakeLocation(GeoPoint(10.0, 20.0, 5f, 0)),
+        )
+        vm.centerOnUser(fromUser = false)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        val viewport = vm.state.value.viewport
+        assertEquals(10.0, (viewport.north + viewport.south) / 2, 0.0001)
+        assertEquals(20.0, (viewport.east + viewport.west) / 2, 0.0001)
+        assertEquals(15.5f, viewport.zoom)
+        assertEquals(10.0, vm.state.value.focus?.latitude ?: 0.0, 0.0001)
+        assertNull(vm.state.value.locationError)
+
+        vm.consumeFocus()
+        assertNull(vm.state.value.focus)
+    }
+
+    @Test
+    fun `automatic centering does not override an explicit report focus`() {
+        val holder = MapFocusHolder().apply { set(4.65, -74.05) }
+        val vm = MapViewModel(
+            FakeReports(),
+            holder,
+            FakeLocation(GeoPoint(10.0, 20.0, 5f, 0)),
+        )
+        vm.centerOnUser(fromUser = false)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        val viewport = vm.state.value.viewport
+        assertEquals(4.65, (viewport.north + viewport.south) / 2, 0.0001)
+        assertNull(vm.state.value.focus)
+    }
+
+    @Test
+    fun `user tap overrides an explicit report focus`() {
+        val holder = MapFocusHolder().apply { set(4.65, -74.05) }
+        val vm = MapViewModel(
+            FakeReports(),
+            holder,
+            FakeLocation(GeoPoint(10.0, 20.0, 5f, 0)),
+        )
+        vm.centerOnUser(fromUser = true)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(10.0, vm.state.value.focus?.latitude ?: 0.0, 0.0001)
+    }
+
+    @Test
+    fun `missing location fix keeps the viewport and reports an error`() {
+        val vm = MapViewModel(FakeReports(), MapFocusHolder(), FakeLocation(point = null))
+        val before = vm.state.value.viewport
+        vm.centerOnUser(fromUser = true)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("No pudimos obtener tu ubicación. Inténtalo de nuevo.", vm.state.value.locationError)
+        assertEquals(before, vm.state.value.viewport)
+        assertNull(vm.state.value.focus)
     }
 }

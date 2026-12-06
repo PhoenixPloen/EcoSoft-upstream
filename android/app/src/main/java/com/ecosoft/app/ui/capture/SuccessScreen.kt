@@ -1,5 +1,6 @@
 package com.ecosoft.app.ui.capture
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,11 +17,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ActivityCompat
 import com.ecosoft.app.core.designsystem.component.EcoPrimaryButton
 import com.ecosoft.app.core.designsystem.component.EcoSecondaryButton
 import com.ecosoft.app.core.designsystem.icon.EcoIcons
@@ -45,6 +55,27 @@ fun SuccessScreen(
 ) {
     val formattedScore = remember(score) {
         String.format(java.util.Locale.getDefault(), "%.1f", score)
+    }
+
+    // D8: first successful report is the right moment to ask for the Android
+    // 13+ notification permission. Denied permission only disables push; the
+    // in-app inbox keeps working.
+    val context = LocalContext.current
+    var askedPermission by rememberSaveable { mutableStateOf(false) }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+    LaunchedEffect(queued) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !askedPermission) {
+            askedPermission = true
+            val granted = ActivityCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS,
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
     }
     Column(
         modifier = Modifier

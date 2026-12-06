@@ -102,6 +102,37 @@ class SessionManagerTest {
         assertNull(manager.consumePendingReportId())
     }
 
+    @Test
+    fun `deep-link events are one-shot and cleared by pending consumption`() = runTest {
+        val manager = SessionManager(FakeSessionStore())
+        assertNull(manager.deepLinkReport.value)
+
+        manager.offerReportDeepLink("r2")
+        assertEquals("r2", manager.deepLinkReport.value)
+        assertEquals("r2", manager.pendingReportId)
+
+        // After-login resolution consumes both, so the warm-app effect does
+        // not navigate twice for the same link.
+        assertEquals("r2", manager.consumePendingReportId())
+        assertNull(manager.deepLinkReport.value)
+        assertNull(manager.consumeDeepLinkEvent())
+
+        manager.offerReportDeepLink("r3")
+        assertEquals("r3", manager.consumeDeepLinkEvent())
+        assertNull(manager.consumeDeepLinkEvent())
+        // pendingReportId stays parked for the after-login flow.
+        assertEquals("r3", manager.consumePendingReportId())
+    }
+
+    @Test
+    fun `logout clears deep-link state`() = runTest {
+        val manager = SessionManager(FakeSessionStore())
+        manager.offerReportDeepLink("r4")
+        manager.logout()
+        assertNull(manager.consumeDeepLinkEvent())
+        assertNull(manager.consumePendingReportId())
+    }
+
     private fun user() = com.ecosoft.app.domain.model.User(
         id = "u1",
         email = "ana@example.com",

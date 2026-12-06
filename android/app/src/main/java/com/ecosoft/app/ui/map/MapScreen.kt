@@ -1,5 +1,15 @@
 package com.ecosoft.app.ui.map
 
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -24,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,11 +44,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.ecosoft.app.core.designsystem.component.EcoFab
 import com.ecosoft.app.core.designsystem.component.EcoPrimaryButton
 import com.ecosoft.app.core.designsystem.component.EcoSecondaryButton
+import com.ecosoft.app.core.designsystem.component.EcoTextAction
 import com.ecosoft.app.core.designsystem.component.FilterPill
 import com.ecosoft.app.core.designsystem.component.MapLegend
 import com.ecosoft.app.core.designsystem.component.PriorityChip
@@ -110,6 +127,64 @@ private fun MapCanvas(
     onStartCapture: () -> Unit,
 ) {
     val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    var hasLocationPermission by remember { mutableStateOf(hasLocationAccess(context)) }
+    var permissionRequested by rememberSaveable { mutableStateOf(false) }
+    // Deliberately not saveable: re-entering the map (or rotating) should
+    // center on the user again; the permission prompt itself is saveable.
+    var autoCenterRequested by remember { mutableStateOf(false) }
+    var permissionBannerDismissed by rememberSaveable { mutableStateOf(false) }
+
+    fun centerAutomatically() {
+        if (autoCenterRequested) return
+        autoCenterRequested = true
+        viewModel.centerOnUser(fromUser = false)
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val granted = grants.values.any { it }
+        hasLocationPermission = granted
+        if (granted) {
+            permissionBannerDismissed = false
+            centerAutomatically()
+        }
+    }
+
+    fun requestLocationPermission() {
+        permissionRequested = true
+        permissionLauncher.launch(
+            arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            ),
+        )
+    }
+
+    // Center on the user the first time the screen opens (or as soon as the
+    // permission dialog is accepted). Denials fall through to the banner.
+    LaunchedEffect(Unit) {
+        if (hasLocationPermission) {
+            centerAutomatically()
+        } else if (!permissionRequested) {
+            requestLocationPermission()
+        }
+    }
+
+    // Re-check after returning from the system settings screen.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        hasLocationPermission = hasLocationAccess(context)
+        if (hasLocationPermission) centerAutomatically()
+    }
+
+    val permanentlyDenied = !hasLocationPermission && permissionRequested &&
+        (activity == null ||
+            !ActivityCompat.shouldShowRequestPermissionRationale(
+                activity,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+            ))
+
     val priorityHigh = MaterialTheme.colorScheme.error.toArgb()
     val priorityMedium = MaterialTheme.colorScheme.tertiary.toArgb()
     val priorityLow = EcoTheme.colors.success.toArgb()
@@ -135,6 +210,13 @@ private fun MapCanvas(
                 viewModel.select(cluster.reports.first())
             }
         }
+    }
+    LaunchedEffect(state.focus, mapView) {
+        val focus = state.focus ?: return@LaunchedEffect
+        val map = mapView ?: return@LaunchedEffect
+        map.controller.setZoom(focus.zoom.toDouble())
+        map.controller.animateTo(GeoPoint(focus.latitude, focus.longitude))
+        viewModel.consumeFocus()
     }
     LaunchedEffect(
         state.clusters,
@@ -219,6 +301,47 @@ private fun MapCanvas(
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         )
 
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(horizontal = EcoSpacing.page)
+                .padding(top = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
+        ) {
+            if (!hasLocationPermission && !permissionBannerDismissed) {
+                MapLocationBanner(
+                    message = if (permanentlyDenied) {
+                        "Activa la ubicación en los ajustes del sistema para centrar el mapa."
+                    } else {
+                        "Permite la ubicación para centrar el mapa en tu posición."
+                    },
+                    actionLabel = if (permanentlyDenied) "Ajustes" else "Permitir",
+                    onAction = {
+                        if (permanentlyDenied) {
+                            openAppSettings(context)
+                        } else {
+                            requestLocationPermission()
+                        }
+                    },
+                    onDismiss = { permissionBannerDismissed = true },
+                )
+            }
+            state.locationError?.let { error ->
+                MapLocationBanner(
+                    message = error,
+                    actionLabel = "Reintentar",
+                    onAction = {
+                        if (hasLocationPermission) {
+                            viewModel.centerOnUser(fromUser = true)
+                        } else {
+                            requestLocationPermission()
+                        }
+                    },
+                    onDismiss = viewModel::dismissLocationError,
+                )
+            }
+        }
+
         if (state.tooMany) {
             Surface(
                 modifier = Modifier
@@ -254,7 +377,7 @@ private fun MapCanvas(
                         color = MaterialTheme.colorScheme.onErrorContainer,
                     )
                     Spacer(Modifier.width(EcoSpacing.sm))
-                    com.ecosoft.app.core.designsystem.component.EcoTextAction(
+                    EcoTextAction(
                         text = "Reintentar",
                         onClick = viewModel::retry,
                     )
@@ -279,15 +402,97 @@ private fun MapCanvas(
             }
         }
 
-        EcoFab(
-            onClick = onStartCapture,
-            contentDescription = "Reportar punto",
-            icon = EcoIcons.Add,
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(EcoSpacing.page),
-        )
+            verticalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
+        ) {
+            if (state.locating) {
+                Surface(
+                    shape = EcoShape.lg,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(56.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                }
+            } else {
+                EcoFab(
+                    onClick = {
+                        if (hasLocationPermission) {
+                            viewModel.centerOnUser(fromUser = true)
+                        } else {
+                            requestLocationPermission()
+                        }
+                    },
+                    contentDescription = "Centrar en mi ubicación",
+                    icon = EcoIcons.MyLocation,
+                )
+            }
+            EcoFab(
+                onClick = onStartCapture,
+                contentDescription = "Reportar punto",
+                icon = EcoIcons.Add,
+            )
+        }
     }
+}
+
+@Composable
+private fun MapLocationBanner(
+    message: String,
+    actionLabel: String?,
+    onAction: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shape = EcoShape.md,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = EcoSpacing.md, vertical = EcoSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = message,
+                style = EcoType.bodySm,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            if (actionLabel != null && onAction != null) {
+                Spacer(Modifier.width(EcoSpacing.sm))
+                EcoTextAction(text = actionLabel, onClick = onAction)
+            }
+            EcoTextAction(text = "Cerrar", onClick = onDismiss)
+        }
+    }
+}
+
+private fun hasLocationAccess(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+private fun openAppSettings(context: Context) {
+    val intent = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.fromParts("package", context.packageName, null),
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

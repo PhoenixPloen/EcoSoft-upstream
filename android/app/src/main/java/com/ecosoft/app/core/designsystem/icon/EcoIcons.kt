@@ -16,6 +16,8 @@ import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Refresh
@@ -57,6 +59,8 @@ object EcoIcons {
     val Delete: ImageVector = Icons.Rounded.Delete
     val Location: ImageVector = Icons.Rounded.LocationOn
     val Info: ImageVector = Icons.Rounded.Info
+    val Notifications: ImageVector = Icons.Rounded.Notifications
+    val NotificationsOff: ImageVector = Icons.Rounded.NotificationsNone
     val ChevronRight: ImageVector = Icons.Rounded.ChevronRight
     val Retry: ImageVector = Icons.Rounded.Refresh
     val Visibility: ImageVector = Icons.Rounded.Visibility

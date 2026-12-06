@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ecosoft.app.BuildConfig
 import com.ecosoft.app.core.network.DomainError
+import com.ecosoft.app.data.location.LocationProvider
 import com.ecosoft.app.domain.map.MapCluster
 import com.ecosoft.app.domain.map.MapViewport
 import com.ecosoft.app.domain.map.ReportClustering
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class MapUiState(
     val viewport: MapViewport = MapUiState.defaultViewport(),
@@ -34,22 +36,33 @@ data class MapUiState(
     val tooMany: Boolean = false,
     val selected: ReportSummary? = null,
     val total: Int = 0,
+    val focus: MapFocus? = null,
+    val locating: Boolean = false,
+    val locationError: String? = null,
 ) {
     companion object {
         fun defaultViewport(): MapViewport {
             val lat = BuildConfig.DEFAULT_MAP_LAT
             val lng = BuildConfig.DEFAULT_MAP_LNG
-            val span = 0.02
-            return MapViewport(
-                north = lat + span,
-                south = lat - span,
-                east = lng + span,
-                west = lng - span,
-                zoom = BuildConfig.DEFAULT_MAP_ZOOM,
-            )
+            return viewportAround(lat, lng, BuildConfig.DEFAULT_MAP_ZOOM, span = 0.02)
         }
+
+        fun viewportAround(
+            latitude: Double,
+            longitude: Double,
+            zoom: Float,
+            span: Double = 0.004,
+        ): MapViewport = MapViewport(
+            north = latitude + span,
+            south = latitude - span,
+            east = longitude + span,
+            west = longitude - span,
+            zoom = zoom,
+        )
     }
 }
+
+data class MapFocus(val latitude: Double, val longitude: Double, val zoom: Float = 15.5f)
 
 /**
  * Map data (D5-T2): debounced viewport queries, priority filters, in-memory
@@ -60,6 +73,7 @@ data class MapUiState(
 class MapViewModel @Inject constructor(
     private val repository: ReportsQueryRepository,
     focusHolder: com.ecosoft.app.data.map.MapFocusHolder,
+    private val locationProvider: LocationProvider,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(MapUiState())
@@ -70,6 +84,9 @@ class MapViewModel @Inject constructor(
     private val filtersFlow = MutableStateFlow<Set<Priority>>(emptySet())
     private val cache = mutableMapOf<String, CachedResult>()
 
+    /** A deep-link/report target must not be replaced by automatic centering. */
+    private var explicitFocus = false
+
     private data class CachedResult(
         val reports: List<ReportSummary>,
         val total: Int,
@@ -78,25 +95,14 @@ class MapViewModel @Inject constructor(
 
     init {
         focusHolder.consume()?.let { (lat, lng) ->
-            val span = 0.004
-            val focused = MapViewport(
-                north = lat + span,
-                south = lat - span,
-                east = lng + span,
-                west = lng - span,
-                zoom = 15.5f,
-            )
-            _state.value = _state.value.copy(viewport = focused)
-            viewportFlow.value = focused
+            explicitFocus = true
+            applyFocus(lat, lng, USER_FOCUS_ZOOM)
         }
         viewModelScope.launch {
-            combine(viewportFlow, filtersFlow) { viewport, filters -> viewport to filters }
-                .debounce(DEBOUNCE_MS)
-                .distinctUntilChanged()
-                .flatMapLatest { (viewport, filters) ->
+            combine(viewportFlow, filtersFlow) { viewport, filters -> viewport to filters }.debounce(DEBOUNCE_MS)
+                .distinctUntilChanged().flatMapLatest { (viewport, filters) ->
                     flow { emit(load(viewport, filters)) }
-                }
-                .collect { result ->
+                }.collect { result ->
                     when (result) {
                         is LoadResult.Success -> _state.update {
                             it.copy(
@@ -108,9 +114,11 @@ class MapViewModel @Inject constructor(
                                 error = null,
                             )
                         }
+
                         is LoadResult.Failure -> _state.update {
                             it.copy(loading = false, error = result.message)
                         }
+
                         LoadResult.Skipped -> _state.update { it.copy(loading = false) }
                     }
                 }
@@ -153,10 +161,64 @@ class MapViewModel @Inject constructor(
         _state.update { it.copy(selected = report) }
     }
 
+    /**
+     * Requests a single location fix and moves the camera to it. Automatic
+     * calls (screen opened) never override an explicit report target; a user
+     * tap on the location FAB always does.
+     */
+    fun centerOnUser(fromUser: Boolean) {
+        if (!fromUser && explicitFocus) return
+        if (_state.value.locating) return
+        if (fromUser) explicitFocus = false
+        viewModelScope.launch {
+            _state.update { it.copy(locating = true, locationError = null) }
+            val point = withTimeoutOrNull(LOCATION_TIMEOUT_MS) {
+                runCatching { locationProvider.current() }.getOrNull()
+            }
+            if (point == null || !point.isUsable) {
+                _state.update {
+                    it.copy(
+                        locating = false,
+                        locationError = if (fromUser) LOCATION_ERROR else it.locationError,
+                    )
+                }
+                return@launch
+            }
+            _state.update {
+                it.copy(
+                    locating = false,
+                    locationError = null,
+                    focus = MapFocus(point.latitude, point.longitude, USER_FOCUS_ZOOM),
+                    viewport = MapUiState.viewportAround(
+                        point.latitude,
+                        point.longitude,
+                        USER_FOCUS_ZOOM,
+                    ),
+                )
+            }
+            viewportFlow.value = _state.value.viewport
+        }
+    }
+
+    /** The map host has applied [MapUiState.focus]; clear the one-shot target. */
+    fun consumeFocus() {
+        _state.update { it.copy(focus = null) }
+    }
+
+    fun dismissLocationError() {
+        _state.update { it.copy(locationError = null) }
+    }
+
     fun retry() {
         viewportFlow.value = viewportFlow.value
         _state.update { it.copy(loading = true, error = null) }
         reloadNow()
+    }
+
+    private fun applyFocus(latitude: Double, longitude: Double, zoom: Float) {
+        val focused = MapUiState.viewportAround(latitude, longitude, zoom)
+        _state.value = _state.value.copy(viewport = focused)
+        viewportFlow.value = focused
     }
 
     private fun reloadNow() {
@@ -175,6 +237,7 @@ class MapViewModel @Inject constructor(
                         error = null,
                     )
                 }
+
                 is LoadResult.Failure -> _state.update { it.copy(loading = false, error = result.message) }
                 LoadResult.Skipped -> _state.update { it.copy(loading = false) }
             }
@@ -187,6 +250,7 @@ class MapViewModel @Inject constructor(
             val total: Int,
             val tooMany: Boolean,
         ) : LoadResult
+
         data class Failure(val message: String) : LoadResult
         data object Skipped : LoadResult
     }
@@ -212,8 +276,8 @@ class MapViewModel @Inject constructor(
             LoadResult.Success(result.reports, result.total, result.tooMany)
         } catch (error: DomainError) {
             val message = when (error) {
-                is DomainError.Network, is DomainError.Timeout ->
-                    "Sin conexión. No pudimos cargar el mapa."
+                is DomainError.Network, is DomainError.Timeout -> "Sin conexión. No pudimos cargar el mapa."
+
                 is DomainError.Api -> error.detail ?: "No pudimos cargar el mapa"
                 else -> "No pudimos cargar el mapa"
             }
@@ -228,5 +292,8 @@ class MapViewModel @Inject constructor(
         const val DEBOUNCE_MS = 400L
         const val MAP_PAGE_SIZE = 500
         const val MAX_CACHE_ENTRIES = 24
+        const val USER_FOCUS_ZOOM = 15.5f
+        const val LOCATION_TIMEOUT_MS = 15_000L
+        const val LOCATION_ERROR = "No pudimos obtener tu ubicación. Inténtalo de nuevo."
     }
 }

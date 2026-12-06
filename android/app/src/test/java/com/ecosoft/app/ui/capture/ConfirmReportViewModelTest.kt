@@ -94,7 +94,7 @@ class ConfirmReportViewModelTest {
         }
     }
 
-    private class FakeLocation(private val point: GeoPoint?) : LocationProvider {
+    private class FakeLocation(var point: GeoPoint?) : LocationProvider {
         var calls = 0
         override suspend fun current(): GeoPoint? {
             calls += 1
@@ -306,15 +306,24 @@ class ConfirmReportViewModelTest {
     }
 
     @Test
-    fun `refresh location updates the draft coordinates`() {
-        val drafts = FakeDrafts(draft())
+    fun `refresh location updates the draft coordinates and clears the error`() {
+        val drafts = FakeDrafts(draft().copy(categoryId = 1, categorySlug = "peligrosos"))
         val location = FakeLocation(null)
         val vm = viewModel(drafts = drafts, location = location)
         dispatcher.scheduler.advanceUntilIdle()
         assertEquals(1, location.calls)
+        assertNotNull(vm.state.value.locationError)
+
+        // The user grants the permission later and taps "Actualizar".
+        location.point = point
         vm.refreshLocation()
         dispatcher.scheduler.advanceUntilIdle()
+
         assertEquals(2, location.calls)
-        assertNotNull(vm.state.value.locationError)
+        assertNull(vm.state.value.locationError)
+        assertEquals(point.latitude, vm.state.value.draft?.latitude)
+        assertEquals(point.longitude, vm.state.value.draft?.longitude)
+        assertEquals(point.accuracyM, vm.state.value.draft?.accuracyM)
+        assertTrue(vm.state.value.canSubmit)
     }
 }

@@ -17,6 +17,9 @@ class AppViewModel @Inject constructor(
 
     val sessionState: StateFlow<SessionState> = sessionManager.state
 
+    /** Warm-app deep-link events (D8): notification/deep link while logged in. */
+    val deepLinkReport: StateFlow<String?> = sessionManager.deepLinkReport
+
     /** Reads the persisted session once; never blocks on the network. */
     fun restore() {
         viewModelScope.launch { sessionManager.restore() }
@@ -24,4 +27,7 @@ class AppViewModel @Inject constructor(
 
     /** Returns and clears the pending deep-link report id, if any. */
     fun consumePendingReportId(): String? = sessionManager.consumePendingReportId()
+
+    /** Returns and clears the warm-app deep-link event, if any. */
+    fun consumeDeepLinkEvent(): String? = sessionManager.consumeDeepLinkEvent()
 }

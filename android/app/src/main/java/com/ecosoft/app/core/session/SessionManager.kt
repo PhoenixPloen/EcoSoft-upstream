@@ -37,9 +37,30 @@ class SessionManager(
     @Volatile
     var pendingReportId: String? = null
 
+    private val _deepLinkReport = MutableStateFlow<String?>(null)
+
+    /**
+     * One-shot deep-link event for warm apps: set on every `onNewIntent`,
+     * consumed by the navigation shell once a session exists.
+     */
+    val deepLinkReport: StateFlow<String?> = _deepLinkReport.asStateFlow()
+
     fun consumePendingReportId(): String? {
         val id = pendingReportId
         pendingReportId = null
+        if (id != null) _deepLinkReport.value = null
+        return id
+    }
+
+    /** Stores a deep link for after-login resolution AND warms apps right now. */
+    fun offerReportDeepLink(reportId: String) {
+        pendingReportId = reportId
+        _deepLinkReport.value = reportId
+    }
+
+    fun consumeDeepLinkEvent(): String? {
+        val id = _deepLinkReport.value
+        _deepLinkReport.value = null
         return id
     }
 
@@ -91,6 +112,7 @@ class SessionManager(
         mutex.withLock {
             accessRef.set(null)
             pendingReportId = null
+            _deepLinkReport.value = null
             store.clear()
             _currentUser.value = null
             _state.value = SessionState.Unauthenticated

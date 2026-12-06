@@ -7,9 +7,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -22,12 +25,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,9 +84,15 @@ fun ZonesScreen(
                 if (selectMode) {
                     selectMode = false
                     viewModel.startCreate(latitude, longitude)
+                } else if (state.form != null) {
+                    viewModel.updateForm {
+                        it.copy(latitude = latitude, longitude = longitude)
+                    }
                 }
             }
-            onZoneTap = { zone -> viewModel.startEdit(zone) }
+            onZoneTap = { zone ->
+                if (state.form?.id != zone.id) viewModel.startEdit(zone)
+            }
         }
     }
     val schoolColor = MaterialTheme.colorScheme.secondary.toArgb()
@@ -95,8 +105,9 @@ fun ZonesScreen(
         if (!map.overlays.contains(overlay)) map.overlays.add(overlay)
         map.invalidate()
     }
-    LaunchedEffect(state.zones, schoolColor, waterColor, healthColor, otherColor) {
+    LaunchedEffect(state.zones, state.form, schoolColor, waterColor, healthColor, otherColor) {
         overlay.zones = state.zones
+        overlay.draftZone = state.form
         overlay.colorForType = { type ->
             when (type) {
                 SensitiveZone.TYPE_SCHOOL -> schoolColor
@@ -150,12 +161,14 @@ fun ZonesScreen(
                 }
             }
 
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(EcoSpacing.page),
-            ) {
-                ZoneLegend(schoolColor, waterColor, healthColor, otherColor)
+            if (state.form == null) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(EcoSpacing.page),
+                ) {
+                    ZoneLegend(schoolColor, waterColor, healthColor, otherColor)
+                }
             }
 
             EcoFab(
@@ -167,12 +180,35 @@ fun ZonesScreen(
                     .padding(EcoSpacing.page),
             )
 
+            state.form?.let { form ->
+                ZoneFormCard(
+                    form = form,
+                    saving = state.saving,
+                    onChange = viewModel::updateForm,
+                    onDismiss = viewModel::dismissForm,
+                    onSave = viewModel::save,
+                    onDeactivate = form.id?.let { id ->
+                        state.zones.firstOrNull { it.id == id }?.let { zone -> { viewModel.askDeactivate(zone) } }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = EcoSpacing.page, vertical = EcoSpacing.sm)
+                        .imePadding(),
+                )
+            }
+
             state.message?.let { message ->
                 EcoSnackbar(
                     message = message,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(EcoSpacing.page),
+                    modifier = if (state.form == null) {
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(EcoSpacing.page)
+                    } else {
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(EcoSpacing.page)
+                    },
                 )
                 LaunchedEffect(message) {
                     kotlinx.coroutines.delay(4_500)
@@ -180,19 +216,6 @@ fun ZonesScreen(
                 }
             }
         }
-    }
-
-    state.form?.let { form ->
-        ZoneFormSheet(
-            form = form,
-            saving = state.saving,
-            onChange = viewModel::updateForm,
-            onDismiss = viewModel::dismissForm,
-            onSave = viewModel::save,
-            onDeactivate = form.id?.let { id ->
-                state.zones.firstOrNull { it.id == id }?.let { zone -> { viewModel.askDeactivate(zone) } }
-            },
-        )
     }
 
     state.confirmDeactivate?.let { zone ->
@@ -325,31 +348,45 @@ private fun LegendRow(color: Int, label: String) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ZoneFormSheet(
+private fun ZoneFormCard(
     form: ZoneForm,
     saving: Boolean,
     onChange: ((ZoneForm) -> ZoneForm) -> Unit,
     onDismiss: () -> Unit,
     onSave: () -> Unit,
     onDeactivate: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = EcoShape.lg,
+        tonalElevation = 3.dp,
+        shadowElevation = 8.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .heightIn(max = 420.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = EcoSpacing.page)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
+                .padding(horizontal = EcoSpacing.md, vertical = EcoSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                text = if (form.isNew) "Nueva zona" else "Editar zona",
-                style = EcoType.headlineMd,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (form.isNew) "Nueva zona" else "Editar zona",
+                    style = EcoType.headlineMd,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onDismiss, enabled = !saving) {
+                    Icon(
+                        imageVector = EcoIcons.Close,
+                        contentDescription = "Cerrar formulario",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             EcoTextField(
                 value = form.name,
                 onValueChange = { name -> onChange { it.copy(name = name.take(80)) } },
@@ -357,12 +394,12 @@ private fun ZoneFormSheet(
                 modifier = Modifier.fillMaxWidth(),
                 isError = form.name.isNotEmpty() && form.name.trim().length < 3,
             )
-            Text(
-                text = "Tipo",
-                style = EcoType.labelLg,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(EcoSpacing.xs)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(EcoSpacing.xs),
+            ) {
                 listOf(
                     SensitiveZone.TYPE_SCHOOL to "Colegio",
                     SensitiveZone.TYPE_WATER to "Agua",
@@ -376,11 +413,19 @@ private fun ZoneFormSheet(
                     )
                 }
             }
-            Text(
-                text = "Radio: ${form.radiusM} m",
-                style = EcoType.labelLg,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Radio: ${form.radiusM} m",
+                    style = EcoType.labelLg,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "Peso ${SensitiveZone.weightFor(form.type)}",
+                    style = EcoType.bodySm,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Slider(
                 value = form.radiusM.toFloat(),
                 onValueChange = { value -> onChange { it.copy(radiusM = value.roundToInt()) } },
@@ -388,12 +433,10 @@ private fun ZoneFormSheet(
                 steps = 47,
             )
             Text(
-                text = "Peso ${SensitiveZone.weightFor(form.type)} (automático)",
-                style = EcoType.bodySm,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = "Centro: %.5f, %.5f".format(form.latitude, form.longitude),
+                text = "Centro: %.5f, %.5f · toca el mapa para moverlo".format(
+                    form.latitude,
+                    form.longitude,
+                ),
                 style = EcoType.caption,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -412,7 +455,6 @@ private fun ZoneFormSheet(
                     fullWidth = true,
                 )
             }
-            Spacer(Modifier.height(EcoSpacing.lg))
         }
     }
 }

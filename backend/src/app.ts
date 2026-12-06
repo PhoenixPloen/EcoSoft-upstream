@@ -30,6 +30,11 @@ import { PgUsersRepository } from './modules/auth/users.repository.js';
 import { createHealthRouter } from './modules/health/health.routes.js';
 import { buildOpenApiDocument } from './modules/openapi/document.js';
 import { createReportsModule, type ReportsDependencies } from './modules/reports/index.js';
+import {
+  createNotificationsRouter,
+  type NotificationsRouterDeps,
+} from './modules/notifications/notifications.routes.js';
+import type { NotificationsRepository } from './modules/notifications/notifications.repository.js';
 
 export interface AuthDependencies {
   /** User repository. Defaults to the PostgreSQL implementation. */
@@ -71,6 +76,14 @@ export interface AppDependencies {
    * router can be injected so hermetic tests never touch PostgreSQL or MinIO.
    */
   reports?: ReportsDependencies;
+  /**
+   * D8 notifications wiring. Omitted parts default to the PostgreSQL-backed
+   * repository; hermetic tests inject a fake repository.
+   */
+  notifications?: {
+    readonly router?: Router;
+    readonly repository?: NotificationsRepository;
+  };
 }
 
 /** JSON body limit enforced for every request. */
@@ -236,6 +249,17 @@ export function createApp(deps: AppDependencies = {}): Express {
       dependencies: deps.reports,
     }),
   );
+
+  // D8 notifications: device tokens and the in-app inbox. The outbox worker
+  // lives in server.ts, never here.
+  const notifications: NotificationsRouterDeps = {
+    users,
+    jwtSecret: config.jwtSecret,
+    ...(deps.notifications?.repository === undefined
+      ? {}
+      : { repository: deps.notifications.repository }),
+  };
+  app.use('/v1', deps.notifications?.router ?? createNotificationsRouter(notifications));
 
   if (deps.extraRoutes !== undefined) {
     app.use(deps.extraRoutes);

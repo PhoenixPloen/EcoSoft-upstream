@@ -30,8 +30,8 @@ fun localOrEnv(name: String, default: String): String =
 
 val debugBaseUrl = localOrEnv("BASE_URL_DEBUG", "http://10.0.2.2:3000/v1")
 val releaseBaseUrl = localOrEnv("BASE_URL", "https://api.ecosoft.example/v1")
-val defaultMapLat = localOrEnv("DEFAULT_MAP_LAT", "4.7110")
-val defaultMapLng = localOrEnv("DEFAULT_MAP_LNG", "-74.0721")
+val defaultMapLat = localOrEnv("DEFAULT_MAP_LAT", "-12.0535")
+val defaultMapLng = localOrEnv("DEFAULT_MAP_LNG", "-77.0872")
 val defaultMapZoom = localOrEnv("DEFAULT_MAP_ZOOM", "13")
 // Web OAuth client id used as the audience for Google ID tokens (D2).
 val googleWebClientId = localOrEnv("GOOGLE_WEB_CLIENT_ID", "")
@@ -126,6 +126,12 @@ ksp {
     arg("room.generateKotlin", "true")
 }
 
+// Conditional google-services plugin: without android/app/google-services.json
+// the app builds and runs with push disabled (no FirebaseApp default options).
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
@@ -134,6 +140,12 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.work.runtime.ktx)
+
+    // D8 push: BoM-pinned; the google-services plugin only applies when
+    // android/app/google-services.json exists, so builds without Firebase
+    // credentials stay green and push stays disabled.
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging")
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -185,13 +197,4 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.compose.ui.test.junit4)
-}
-
-secrets {
-    propertiesFileName = "secrets.properties"
-    defaultPropertiesFileName = "local.defaults.properties"
-    // Maps no longer needs a Google key (osmdroid + OSM tiles). The entry keeps
-    // a stale empty MAPS_API_KEY in a local secrets file from producing an
-    // invalid empty BuildConfig field.
-    ignoreList.add("MAPS_API_KEY")
 }

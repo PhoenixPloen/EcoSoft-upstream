@@ -26,9 +26,14 @@ interface ImageLabelerClient {
 }
 
 /**
- * ML Kit Image Labeling with the on-device base model (no network), 3 s budget
- * (RNF-02), confidences ≥0.55, top 5. Failures are the caller's to swallow:
- * the flow continues with manual category selection.
+ * ML Kit Image Labeling with the on-device base model (no network), confidences
+ * ≥0.55, top 5. Failures are the caller's to swallow: the flow continues with
+ * manual category selection.
+ *
+ * App-scoped on purpose: the model takes seconds to initialize the first time
+ * after process start. Creating (and closing) a client per confirmation screen
+ * cold-started the model on every report and exceeded the inference budget.
+ * Screens must not close this instance.
  */
 @Singleton
 class MlKitImageLabelerClient @Inject constructor(
@@ -71,7 +76,7 @@ class MlKitImageLabelerClient @Inject constructor(
     }
 
     private companion object {
-        const val TIMEOUT_MS = 3_000L
+        const val TIMEOUT_MS = 8_000L
         const val MIN_CONFIDENCE = 0.55f
         const val MAX_LABELS = 5
     }

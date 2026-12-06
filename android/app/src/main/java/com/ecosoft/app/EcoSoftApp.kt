@@ -3,6 +3,8 @@ package com.ecosoft.app
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import com.ecosoft.app.data.push.PushRegistrar
+import com.ecosoft.app.data.push.ReportNotifications
 import com.ecosoft.app.data.sync.ConnectivityObserver
 import com.ecosoft.app.data.sync.ReportSyncScheduler
 import com.ecosoft.app.data.sync.StorageMaintenance
@@ -34,6 +36,9 @@ class EcoSoftApp : Application(), Configuration.Provider {
     @Inject
     lateinit var connectivity: ConnectivityObserver
 
+    @Inject
+    lateinit var pushRegistrar: PushRegistrar
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override val workManagerConfiguration: Configuration
@@ -59,5 +64,10 @@ class EcoSoftApp : Application(), Configuration.Provider {
                 if (online && drafts.pendingCount() > 0) scheduler.enqueue()
             }
         }
+        // D8: keep the FCM token registered for the active session (inert
+        // without Firebase) and make sure the status channel exists for the
+        // system settings screen.
+        ReportNotifications.ensureChannel(this)
+        appScope.launch { pushRegistrar.observe() }
     }
 }

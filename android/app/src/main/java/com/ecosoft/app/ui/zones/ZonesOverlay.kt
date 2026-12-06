@@ -2,6 +2,7 @@ package com.ecosoft.app.ui.zones
 
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Point
 import android.view.MotionEvent
@@ -18,6 +19,9 @@ class ZonesOverlay(
 ) : Overlay() {
 
     var zones: List<SensitiveZone> = emptyList()
+
+    /** Unsaved zone shown while the create/edit card is open. */
+    var draftZone: ZoneForm? = null
     var colorForType: (String) -> Int = { Color.GRAY }
     var onZoneTap: (SensitiveZone) -> Unit = {}
     var onMapTap: (Double, Double) -> Unit = { _, _ -> }
@@ -48,6 +52,22 @@ class ZonesOverlay(
             canvas.drawCircle(point.x.toFloat(), point.y.toFloat(), 4f * density, stroke)
             drawn += Hit(zone, point.x.toFloat(), point.y.toFloat(), radius)
         }
+
+        draftZone?.let { draft ->
+            projection.toPixels(GeoPoint(draft.latitude, draft.longitude), point)
+            val radius = projection.metersToPixels(draft.radiusM.toFloat())
+            val color = colorForType(draft.type)
+            fill.color = Color.argb(80, Color.red(color), Color.green(color), Color.blue(color))
+            stroke.color = color
+            stroke.strokeWidth = 3f * density
+            stroke.pathEffect = DashPathEffect(floatArrayOf(12f * density, 8f * density), 0f)
+            canvas.drawCircle(point.x.toFloat(), point.y.toFloat(), radius, fill)
+            canvas.drawCircle(point.x.toFloat(), point.y.toFloat(), radius, stroke)
+            canvas.drawCircle(point.x.toFloat(), point.y.toFloat(), 6f * density, stroke)
+            stroke.pathEffect = null
+            stroke.strokeWidth = 2f * density
+        }
+
         hits = drawn
     }
 

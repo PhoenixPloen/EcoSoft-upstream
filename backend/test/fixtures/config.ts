@@ -19,6 +19,8 @@ export function buildTestConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     logLevel: 'silent',
     corsOrigins: ['http://localhost:3000'],
     googleWebClientId: 'test-google-web-client-id',
+    firebaseServiceAccountJson: '',
+    pushDisabled: true,
     priority: DEFAULT_PRIORITY_CONFIG,
     isDevelopment: false,
     isTest: true,

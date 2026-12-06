@@ -323,6 +323,15 @@ export class DefaultReportsService implements ReportsService {
         note: input.note ?? null,
       });
 
+      // D8: the aviso lives in the same transaction as the status change, so
+      // the citizen sees it in the inbox even if FCM is down afterwards.
+      await tx.enqueueStatusNotification({
+        userId: before.userId,
+        reportId: id,
+        status: input.status,
+        categoryLabel: before.category.name,
+      });
+
       if (before.cluster !== null) {
         await tx.refreshCluster(before.cluster.id, false);
         for (const peerId of await tx.peerIds(before.cluster.id, id, 100)) {

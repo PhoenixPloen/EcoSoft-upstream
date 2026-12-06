@@ -30,9 +30,11 @@ import com.ecosoft.app.ui.common.CitizenDestinations
 import com.ecosoft.app.ui.common.MunicipalDestinations
 import com.ecosoft.app.ui.debug.galleryGraph
 import com.ecosoft.app.ui.home.HomeScreen
+import com.ecosoft.app.ui.info.InfoScreen
 import com.ecosoft.app.ui.map.MapScreen
 import com.ecosoft.app.ui.municipal.MunicipalInboxScreen
 import com.ecosoft.app.ui.municipal.MunicipalReportDetailScreen
+import com.ecosoft.app.ui.notifications.NotificationsScreen
 import com.ecosoft.app.ui.zones.ZonesScreen
 import com.ecosoft.app.ui.profile.ProfileScreen
 import com.ecosoft.app.ui.reports.ReportDetailScreen
@@ -50,6 +52,7 @@ fun EcoNavHost() {
     val appViewModel: AppViewModel = hiltViewModel()
     val mapFocusHolder = rememberMapFocusHolder()
     val sessionState by appViewModel.sessionState.collectAsStateWithLifecycle()
+    val deepLinkReport by appViewModel.deepLinkReport.collectAsStateWithLifecycle()
 
     fun roleGraph(role: UserRole): String = when (role) {
         UserRole.CITIZEN -> Destinations.CITIZEN_GRAPH
@@ -99,6 +102,20 @@ fun EcoNavHost() {
                 }
             }
             SessionState.Unknown -> Unit
+        }
+    }
+
+    // D8 warm-app deep links: a notification tapped while the app is already
+    // running navigates immediately. Pre-login links stay parked in
+    // pendingReportId and are consumed by the effect above.
+    LaunchedEffect(deepLinkReport, sessionState) {
+        if (deepLinkReport == null) return@LaunchedEffect
+        if (sessionState is SessionState.Authenticated) {
+            appViewModel.consumeDeepLinkEvent()?.let { reportId ->
+                navController.navigate(Destinations.reportDetail(reportId)) {
+                    launchSingleTop = true
+                }
+            }
         }
     }
 
@@ -153,6 +170,9 @@ fun EcoNavHost() {
                     onOpenPending = {
                         navController.navigate(Destinations.PENDING) { launchSingleTop = true }
                     },
+                    onOpenNotifications = {
+                        navController.navigate(Destinations.NOTIFICATIONS) { launchSingleTop = true }
+                    },
                 )
             }
             composable(Destinations.CITIZEN_MAP) {
@@ -181,6 +201,12 @@ fun EcoNavHost() {
                     },
                     onOpenReports = {
                         navController.navigate(Destinations.MY_REPORTS) { launchSingleTop = true }
+                    },
+                    onOpenInfo = { section ->
+                        navController.navigate(Destinations.info(section)) { launchSingleTop = true }
+                    },
+                    onOpenNotifications = {
+                        navController.navigate(Destinations.NOTIFICATIONS) { launchSingleTop = true }
                     },
                 )
             }
@@ -227,8 +253,34 @@ fun EcoNavHost() {
                     onOpenZones = {
                         navController.navigate(Destinations.ZONES) { launchSingleTop = true }
                     },
+                    onOpenInfo = { section ->
+                        navController.navigate(Destinations.info(section)) { launchSingleTop = true }
+                    },
+                    onOpenNotifications = {
+                        navController.navigate(Destinations.NOTIFICATIONS) { launchSingleTop = true }
+                    },
                 )
             }
+        }
+
+        composable(
+            route = Destinations.INFO,
+            arguments = listOf(
+                androidx.navigation.navArgument("section") {
+                    type = androidx.navigation.NavType.StringType
+                    defaultValue = ""
+                },
+            ),
+        ) { backStackEntry ->
+            InfoScreen(
+                onBack = { navController.popBackStack() },
+                onOpenCategories = {
+                    navController.navigate(Destinations.CATEGORIES) { launchSingleTop = true }
+                },
+                initialSection = backStackEntry.arguments
+                    ?.getString("section")
+                    ?.takeIf { it.isNotBlank() },
+            )
         }
 
         composable(Destinations.CAMERA) {
@@ -347,6 +399,17 @@ fun EcoNavHost() {
 
         composable(Destinations.CATEGORIES) {
             CategoriesScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable(Destinations.NOTIFICATIONS) {
+            NotificationsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenReport = { reportId ->
+                    navController.navigate(Destinations.reportDetail(reportId)) {
+                        launchSingleTop = true
+                    }
+                },
+            )
         }
 
         composable(

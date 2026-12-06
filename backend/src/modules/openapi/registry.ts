@@ -152,4 +152,9 @@ export const API_TAGS = [
     description:
       'Presigned uploads and the authenticated image proxy. Images are civic evidence visible to any authenticated user; notes and history stay private (D3).',
   },
+  {
+    name: 'notifications',
+    description:
+      'Device tokens for FCM, the in-app notification inbox and unread counts (D8). Push delivery is best-effort: the inbox is authoritative.',
+  },
 ] as const;

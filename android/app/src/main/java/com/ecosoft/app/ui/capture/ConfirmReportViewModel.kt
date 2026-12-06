@@ -54,7 +54,11 @@ data class ConfirmUiState(
         get() = catalog?.categories?.firstOrNull { it.id == draft?.categoryId }
 
     val canSubmit: Boolean
-        get() = draft != null && draft.categoryId != null && location != null && !sending
+        get() = draft != null &&
+            draft.categoryId != null &&
+            draft.latitude != null &&
+            draft.longitude != null &&
+            !sending
 }
 
 /**
@@ -155,13 +159,19 @@ class ConfirmReportViewModel @Inject constructor(
         val labels = try {
             labeler.label(path)
         } catch (error: TimeoutException) {
+            android.util.Log.e("EcoCapture", "ML Kit timed out after 8 s", error)
             emptyList()
         } catch (error: Exception) {
+            android.util.Log.e(
+                "EcoCapture",
+                "ML Kit failed: ${error.javaClass.simpleName}: ${error.message}",
+                error,
+            )
             emptyList()
         }
         _state.update { it.copy(labeling = false) }
         if (com.ecosoft.app.BuildConfig.DEBUG) {
-            android.util.Log.d(
+            android.util.Log.i(
                 "EcoCapture",
                 "mlKit labels=${labels.size} durationMs=${android.os.SystemClock.elapsedRealtime() - startedAt}",
             )
@@ -191,6 +201,15 @@ class ConfirmReportViewModel @Inject constructor(
             _state.update {
                 it.copy(
                     location = location ?: it.location,
+                    draft = if (location != null) {
+                        it.draft?.copy(
+                            latitude = location.latitude,
+                            longitude = location.longitude,
+                            accuracyM = location.accuracyM,
+                        )
+                    } else {
+                        it.draft
+                    },
                     locationLoading = false,
                     locationError = if (location == null) {
                         "No pudimos obtener tu ubicación. Inténtalo de nuevo."
@@ -290,9 +309,5 @@ class ConfirmReportViewModel @Inject constructor(
     private fun persist(transform: (ReportDraft) -> ReportDraft) {
         val draft = _state.value.draft ?: return
         viewModelScope.launch { drafts.save(transform(draft)) }
-    }
-
-    override fun onCleared() {
-        labeler.close()
     }
 }

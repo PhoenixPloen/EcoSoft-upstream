@@ -5,7 +5,9 @@ shell; **D2 añade identidad y acceso real** y **D4 la captura inteligente**:
 cámara CameraX, pipeline sin EXIF, ML Kit on-device, GPS, borrador Room y envío
 prefirmado idempotente. **D5 añade** mapa por prioridad con clusters, detalle con
 línea de tiempo, “Mis reportes” paginado y catálogo por corriente. La
-sincronización offline robusta está en D6 y las notificaciones en D8.
+sincronización offline robusta está en D6 y **D8 añade notificaciones**:
+bandeja in-app, badge/campana y registro FCM (el push real se activa al
+añadir `google-services.json`; ver `../plan/d8-verification.md`).
 
 ## Requisitos
 
@@ -184,6 +186,12 @@ un `galleryGraph` vacío, por lo que la galería no se empaqueta en release.
   Todas/Alta/Media/Baja, `MapLegend`, debounce de 400 ms sobre `bbox`, cache en
   memoria por bbox+filtro, clusters por rejilla propios (zoom < 14) y pines
   individuales (zoom ≥ 14), hoja de vista previa.
+- **Centrado en el usuario:** al abrir el mapa se solicita permiso de ubicación
+  y, si se concede, la cámara se centra en el fix actual (zoom 15.5). El FAB de
+  ubicación permite recentrar tras desplazarse. Si se deniega, se mantiene el
+  centro por defecto (`DEFAULT_MAP_*`) y aparece un aviso descartable para
+  reintentar o abrir los ajustes del sistema. Un foco explícito (por ejemplo
+  “Ver en mapa”) tiene prioridad sobre el centrado automático.
 - **Paginación del mapa:** la API limita `pageSize` a 100; el repositorio recorre
   hasta 5 páginas (500 pines) y muestra “Acerca el mapa” si el total supera 500.
 - **Sin API key:** las teselas estándar de OSM se muestran en tema claro y

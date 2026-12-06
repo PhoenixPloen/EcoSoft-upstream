@@ -19,6 +19,8 @@ import { verifyPassword } from '../src/modules/auth/password.js';
 import { runPriorityJobsTick } from '../src/modules/priority/priority.jobs.js';
 import { readImageMetadata } from '../src/modules/reports/image.service.js';
 import { createStorageService } from '../src/modules/reports/storage.service.js';
+import type { FcmSender } from '../src/modules/notifications/fcm.sender.js';
+import { runNotificationJobsTick } from '../src/modules/notifications/notifications.jobs.js';
 
 /**
  * Integration tests are skipped by default. They need a disposable PostgreSQL
@@ -50,6 +52,7 @@ describeDb('database migrations and seed (integration)', () => {
       '004_reporting_schema.sql',
       '005_zones_priority_jobs.sql',
       '006_account_deletion.sql',
+      '007_notifications.sql',
     ]);
     for (const row of migrations.rows) {
       expect(row.checksum).toMatch(/^[0-9a-f]{64}$/);
@@ -759,5 +762,222 @@ describeDb('D3 reports, media, priority and zones (integration)', () => {
 
     await query(`UPDATE categories SET type_weight = 20 WHERE slug = 'papel'`);
     await recomputeActiveReports({ categorySlug: 'papel' });
+  }, 60_000);
+});
+
+describeDb('D8 notifications outbox (integration)', () => {
+  let app: ReturnType<typeof createApp>;
+  let config: AppConfig;
+  let citizenToken: string;
+  let municipalToken: string;
+
+  function senderRecording(results: Array<{ ok: boolean; code?: string }>): {
+    sender: FcmSender;
+    calls: Array<{ token: string; channelId: string; clickAction: string }>;
+  } {
+    const calls: Array<{ token: string; channelId: string; clickAction: string }> = [];
+    let index = 0;
+    return {
+      calls,
+      sender: {
+        async send(message) {
+          calls.push({
+            token: message.token,
+            channelId: message.channelId,
+            clickAction: message.clickAction,
+          });
+          const result = results[Math.min(index, results.length - 1)] ?? { ok: true };
+          index += 1;
+          return result;
+        },
+      },
+    };
+  }
+
+  async function nextPendingReport(offset: number): Promise<{ id: string; userId: string }> {
+    const rows = await query<{ id: string; user_id: string }>(
+      `SELECT id, user_id FROM reports WHERE status = 'pendiente'
+       ORDER BY created_at ASC LIMIT 1 OFFSET $1`,
+      [offset],
+    );
+    const row = rows.rows[0];
+    if (row === undefined) throw new Error('seeded pending report missing');
+    return { id: row.id, userId: row.user_id };
+  }
+
+  async function patchStatus(
+    reportId: string,
+    status: 'en_atencion' | 'resuelto' | 'pendiente',
+    extra: Record<string, unknown> = {},
+  ) {
+    return request(app)
+      .patch(`/v1/reports/${reportId}/status`)
+      .set('Authorization', `Bearer ${municipalToken}`)
+      .send({ status, ...extra });
+  }
+
+  beforeAll(async () => {
+    await resetDatabase();
+    config = loadConfig();
+    const users = await query<{ id: string; email: string }>(
+      `SELECT id, email FROM users WHERE email IN ('test@ecosoft.local', 'entidad@ecosoft.local')`,
+    );
+    const citizen = users.rows.find((row) => row.email === 'test@ecosoft.local');
+    const municipal = users.rows.find((row) => row.email === 'entidad@ecosoft.local');
+    if (citizen === undefined || municipal === undefined) throw new Error('seed users missing');
+    citizenToken = await signAccessToken({ userId: citizen.id, role: 'citizen' }, config.jwtSecret);
+    municipalToken = await signAccessToken(
+      { userId: municipal.id, role: 'municipal' },
+      config.jwtSecret,
+    );
+    app = createApp({
+      config,
+      logger: silentLogger(),
+      checkDatabase: async () => ({ ok: true, latencyMs: 1 }),
+      checkStorage: async () => ({ ok: true, latencyMs: 1 }),
+    });
+  }, 180_000);
+
+  afterAll(async () => {
+    await closePool();
+  });
+
+  it('enqueues the notification inside the status change and drains the outbox', async () => {
+    const report = await nextPendingReport(0);
+    await request(app)
+      .post('/v1/devices')
+      .set('Authorization', `Bearer ${citizenToken}`)
+      .send({ fcmToken: 'token-valid-aaaaaaaa' })
+      .expect(204);
+
+    const changed = await patchStatus(report.id, 'en_atencion');
+    expect(changed.status).toBe(200);
+    expect(changed.body.status).toBe('en_atencion');
+
+    const notification = await query<{
+      id: string;
+      title: string;
+      body: string;
+      user_id: string;
+      data: { reportId?: string; status?: string; type?: string };
+    }>(
+      `SELECT n.id, n.title, n.body, n.user_id, n.data
+       FROM notifications n WHERE n.report_id = $1`,
+      [report.id],
+    );
+    expect(notification.rows).toHaveLength(1);
+    expect(notification.rows[0]!.user_id).toBe(report.userId);
+    expect(notification.rows[0]!.title).toBe('Tu reporte está en atención');
+    expect(notification.rows[0]!.data.status).toBe('en_atencion');
+    expect(notification.rows[0]!.data.type).toBe('report_status');
+
+    const outbox = await query<{ id: number; status: string }>(
+      `SELECT id, status FROM notification_outbox WHERE notification_id = $1`,
+      [notification.rows[0]!.id],
+    );
+    expect(outbox.rows[0]!.status).toBe('pending');
+
+    const { sender, calls } = senderRecording([{ ok: true }]);
+    const processed = await runNotificationJobsTick({ sender });
+    expect(processed).toBeGreaterThanOrEqual(1);
+    expect(calls.length).toBeGreaterThanOrEqual(1);
+    expect(calls[0]!.channelId).toBe('report_status');
+    expect(calls[0]!.clickAction).toBe('OPEN_REPORT');
+
+    const after = await query<{ status: string; sent_at: Date | null }>(
+      `SELECT status, sent_at FROM notification_outbox WHERE notification_id = $1`,
+      [notification.rows[0]!.id],
+    );
+    expect(after.rows[0]!.status).toBe('sent');
+    expect(after.rows[0]!.sent_at).not.toBeNull();
+
+    // A FCM failure never reverts the status change.
+    const reportAfter = await query<{ status: string }>(
+      `SELECT status FROM reports WHERE id = $1`,
+      [report.id],
+    );
+    expect(reportAfter.rows[0]!.status).toBe('en_atencion');
+  }, 60_000);
+
+  it('deactivates invalid tokens and marks the row failed without retry', async () => {
+    const report = await nextPendingReport(1);
+    await request(app)
+      .post('/v1/devices')
+      .set('Authorization', `Bearer ${citizenToken}`)
+      .send({ fcmToken: 'token-invalid-bbbb' })
+      .expect(204);
+
+    expect((await patchStatus(report.id, 'en_atencion')).status).toBe(200);
+
+    const { sender } = senderRecording([{ ok: false, code: 'UNREGISTERED' }]);
+    await runNotificationJobsTick({ sender });
+
+    const token = await query<{ is_active: boolean }>(
+      `SELECT is_active FROM device_tokens WHERE fcm_token = 'token-invalid-bbbb'`,
+    );
+    expect(token.rows[0]!.is_active).toBe(false);
+
+    const outbox = await query<{ status: string; error: string | null }>(
+      `SELECT o.status, o.error
+       FROM notification_outbox o
+       JOIN notifications n ON n.id = o.notification_id
+       WHERE n.report_id = $1`,
+      [report.id],
+    );
+    expect(outbox.rows[0]!.status).toBe('failed');
+    expect(outbox.rows[0]!.error).toContain('UNREGISTERED');
+  }, 60_000);
+
+  it('drains as failed(push_disabled) when push is disabled but keeps the inbox row', async () => {
+    const report = await nextPendingReport(2);
+    expect((await patchStatus(report.id, 'en_atencion')).status).toBe(200);
+
+    const processed = await runNotificationJobsTick({ sender: null });
+    expect(processed).toBeGreaterThanOrEqual(1);
+
+    const rows = await query<{ o_status: string; o_error: string; n_id: string }>(
+      `SELECT o.status AS o_status, o.error AS o_error, n.id AS n_id
+       FROM notification_outbox o
+       JOIN notifications n ON n.id = o.notification_id
+       WHERE n.report_id = $1`,
+      [report.id],
+    );
+    expect(rows.rows[0]!.o_status).toBe('failed');
+    expect(rows.rows[0]!.o_error).toBe('push_disabled');
+
+    const inbox = await query<{ id: string }>(`SELECT id FROM notifications WHERE report_id = $1`, [
+      report.id,
+    ]);
+    expect(inbox.rows).toHaveLength(1);
+  }, 60_000);
+
+  it('serves the inbox endpoints for the owning citizen only', async () => {
+    const list = await request(app)
+      .get('/v1/notifications')
+      .set('Authorization', `Bearer ${citizenToken}`)
+      .expect(200);
+    expect(list.body.total).toBeGreaterThanOrEqual(1);
+    expect(list.body.unreadCount).toBeGreaterThanOrEqual(0);
+
+    const notificationId = list.body.items[0]!.id as string;
+    await request(app)
+      .patch(`/v1/notifications/${notificationId}/read`)
+      .set('Authorization', `Bearer ${citizenToken}`)
+      .expect(204);
+
+    // A notification of the seeded citizen is invisible to another citizen.
+    const other = await new PgUsersRepository().createLocal({
+      email: `other-${randomUUID()}@ecosoft.local`,
+      passwordHash: '$argon2id$v=19$m=19456,t=2,p=1$test$hash',
+      displayName: 'Otro Ciudadano',
+    });
+    const otherToken = await signAccessToken(
+      { userId: other.id, role: 'citizen' },
+      config.jwtSecret,
+    );
+    await request(app)
+      .patch(`/v1/notifications/${notificationId}/read`)
+      .set('Authorization', `Bearer ${otherToken}`)
+      .expect(404);
   }, 60_000);
 });

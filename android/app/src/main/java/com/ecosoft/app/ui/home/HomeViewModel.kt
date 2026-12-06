@@ -9,6 +9,7 @@ import com.ecosoft.app.domain.model.ReportSummary
 import com.ecosoft.app.domain.model.User
 import com.ecosoft.app.domain.repository.CatalogRepository
 import com.ecosoft.app.domain.repository.DraftRepository
+import com.ecosoft.app.domain.repository.NotificationsRepository
 import com.ecosoft.app.domain.repository.ReportsQueryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -23,6 +24,7 @@ data class HomeUiState(
     val recent: List<ReportSummary> = emptyList(),
     val categoryChips: List<ReportCategory> = emptyList(),
     val pendingDraft: ReportDraft? = null,
+    val unreadCount: Int = 0,
     val loading: Boolean = true,
     val error: String? = null,
 )
@@ -34,6 +36,7 @@ class HomeViewModel @Inject constructor(
     private val drafts: DraftRepository,
     private val reports: ReportsQueryRepository,
     private val catalogRepository: CatalogRepository,
+    private val notifications: NotificationsRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HomeUiState())
@@ -51,11 +54,19 @@ class HomeViewModel @Inject constructor(
         refresh()
     }
 
-    fun refresh() {
+    /** Cheap badge refresh for warm returns from the notifications tray (D8). */
+    fun refreshUnread() {
         viewModelScope.launch {
+            val unread = runCatching { notifications.unreadCount() }.getOrNull() ?: return@launch
+            _state.update { it.copy(unreadCount = unread) }
+        }
+    }
+
+    fun refresh() {        viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
             val recentResult = runCatching { reports.myReports(page = 1, pageSize = 3) }
             val catalogResult = runCatching { catalogRepository.load() }
+            val unreadResult = runCatching { notifications.unreadCount() }
             _state.update { current ->
                 current.copy(
                     recent = recentResult.getOrNull()?.items ?: current.recent,
@@ -63,6 +74,7 @@ class HomeViewModel @Inject constructor(
                         ?.sortedBy { it.referencePriority.ordinal }
                         ?.take(6)
                         ?: current.categoryChips,
+                    unreadCount = unreadResult.getOrDefault(current.unreadCount),
                     loading = false,
                     error = if (recentResult.isFailure && current.recent.isEmpty()) {
                         "No pudimos cargar tus reportes recientes."

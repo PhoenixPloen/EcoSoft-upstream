@@ -1,6 +1,10 @@
 package com.ecosoft.app.ui.capture
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,19 +34,24 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ecosoft.app.core.designsystem.component.EcoCard
@@ -80,6 +89,34 @@ fun ConfirmReportScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
+
+    fun hasLocationPermission(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+
+    var locationPromptRequested by rememberSaveable { mutableStateOf(false) }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        if (grants.values.any { it }) viewModel.refreshLocation()
+    }
+
+    // D4 gap: the manifest declared location but nothing asked for it at
+    // runtime, so every capture on a fresh install failed to resolve GPS.
+    LaunchedEffect(Unit) {
+        if (!hasLocationPermission() && !locationPromptRequested) {
+            locationPromptRequested = true
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                ),
+            )
+        }
+    }
 
     LaunchedEffect(state.formError) {
         state.formError?.let {
@@ -149,7 +186,7 @@ fun ConfirmReportScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     SeveritySelector(
-                        selected = state.draft?.severity ?: com.ecosoft.app.domain.model.Severity.MEDIUM,
+                        selected = state.draft?.severity ?: com.ecosoft.app.domain.model.Severity.LOW,
                         onSelect = viewModel::selectSeverity,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -181,8 +218,23 @@ fun ConfirmReportScreen(
                 longitude = state.draft?.longitude,
                 accuracyM = state.draft?.accuracyM,
                 loading = state.locationLoading,
-                error = state.locationError,
-                onRefresh = viewModel::refreshLocation,
+                error = if (hasLocationPermission()) {
+                    state.locationError
+                } else {
+                    "Permite el acceso a tu ubicación para enviar el reporte."
+                },
+                onRefresh = {
+                    if (hasLocationPermission()) {
+                        viewModel.refreshLocation()
+                    } else {
+                        locationPermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION,
+                            ),
+                        )
+                    }
+                },
             )
 
             Text(

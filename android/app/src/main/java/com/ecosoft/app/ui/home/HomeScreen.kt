@@ -17,7 +17,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -62,9 +65,13 @@ fun HomeScreen(
     onOpenReport: (String) -> Unit,
     onOpenCategories: () -> Unit,
     onOpenPending: () -> Unit,
+    onOpenNotifications: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+
+    // Refresh the unread badge when returning from the notifications tray.
+    androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.refreshUnread() }
 
     EcoShell(
         title = "Inicio",
@@ -81,11 +88,27 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(EcoSpacing.md),
         ) {
             com.ecosoft.app.ui.pending.OfflineBanner(onSee = onOpenPending)
-            Text(
-                text = state.user?.let { "Hola, ${it.displayName}" } ?: "Hola",
-                style = EcoType.headlineLg,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = state.user?.let { "Hola, ${it.displayName}" } ?: "Hola",
+                    style = EcoType.headlineLg,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onOpenNotifications) {
+                    BadgedBox(badge = {
+                        if (state.unreadCount > 0) {
+                            Badge { Text(text = state.unreadCount.toString()) }
+                        }
+                    }) {
+                        Icon(
+                            imageVector = EcoIcons.Notifications,
+                            contentDescription = "Notificaciones",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
             Text(
                 text = "Tu reporte ayuda a mantener la ciudad limpia.",
                 style = EcoType.bodyMd,
