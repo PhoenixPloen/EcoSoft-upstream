@@ -47,9 +47,11 @@ class ReportsViewModelsTest {
         var detailResult: ReportDetail? = null,
         var failure: DomainError? = null,
     ) : ReportsQueryRepository {
+        var myReportsCalls = 0
         override suspend fun mapReports(bbox: String, priorities: Set<Priority>, pageSize: Int) =
             ReportQueryResult(emptyList(), 0, false)
         override suspend fun myReports(page: Int, pageSize: Int): ReportPage {
+            myReportsCalls++
             failure?.let { throw it }
             return pages.getOrElse(page - 1) { ReportPage(emptyList(), page, pageSize, 0) }
         }
@@ -111,6 +113,46 @@ class ReportsViewModelsTest {
         dispatcher.scheduler.advanceUntilIdle()
         assertEquals(3, vm.state.value.reports.size)
         assertTrue(vm.state.value.endReached)
+    }
+
+    @Test
+    fun `refresh reloads the first page without clearing the list`() {
+        val repo = FakeRepo(
+            pages = mutableListOf(ReportPage(listOf(summary("a")), 1, 20, 1)),
+        )
+        val vm = MyReportsViewModel(repo, EmptyDrafts)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(ReportStatus.PENDING, vm.state.value.reports.single().status)
+
+        repo.pages = mutableListOf(
+            ReportPage(listOf(summary("a").copy(status = ReportStatus.RESOLVED)), 1, 20, 1),
+        )
+        vm.refresh()
+        assertTrue(vm.state.value.refreshing)
+        assertEquals(1, vm.state.value.reports.size)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(ReportStatus.RESOLVED, vm.state.value.reports.single().status)
+        assertTrue(!vm.state.value.refreshing)
+    }
+
+    @Test
+    fun `on resumed skips the first resume and refreshes afterwards`() {
+        val repo = FakeRepo(pages = mutableListOf(ReportPage(listOf(summary("a")), 1, 20, 1)))
+        val vm = MyReportsViewModel(repo, EmptyDrafts)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(1, repo.myReportsCalls)
+
+        vm.onResumed()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(1, repo.myReportsCalls)
+
+        repo.pages = mutableListOf(
+            ReportPage(listOf(summary("a").copy(status = ReportStatus.IN_ATTENTION)), 1, 20, 1),
+        )
+        vm.onResumed()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(2, repo.myReportsCalls)
+        assertEquals(ReportStatus.IN_ATTENTION, vm.state.value.reports.single().status)
     }
 
     @Test

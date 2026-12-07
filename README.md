@@ -147,7 +147,6 @@ contrato visual. Detalles en [`android/README.md`](android/README.md).
 | `GET /openapi.json` | Contrato OpenAPI 3.1 generado desde Zod |
 | `GET /docs` | Scalar API Reference servido localmente (sin CDN) |
 
-- Prefijo futuro de negocio: `/v1`.
 - JSON `camelCase`, fechas ISO-8601 UTC, UUID, coordenadas WGS84 con 6 decimales.
 - Errores `application/problem+json`:
   `{ type, title, status, detail, code, traceId, errors? }` con códigos estables.

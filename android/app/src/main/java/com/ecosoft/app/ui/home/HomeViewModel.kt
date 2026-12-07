@@ -54,11 +54,23 @@ class HomeViewModel @Inject constructor(
         refresh()
     }
 
-    /** Cheap badge refresh for warm returns from the notifications tray (D8). */
+    /** Warm refresh on return: badge, recent reports and pending draft, no spinner. */
     fun refreshUnread() {
         viewModelScope.launch {
-            val unread = runCatching { notifications.unreadCount() }.getOrNull() ?: return@launch
-            _state.update { it.copy(unreadCount = unread) }
+            val unread = runCatching { notifications.unreadCount() }.getOrNull()
+            val recent = runCatching { reports.myReports(page = 1, pageSize = 3) }.getOrNull()
+            val draftResult = runCatching { drafts.latestDraft() }
+            _state.update { current ->
+                current.copy(
+                    unreadCount = unread ?: current.unreadCount,
+                    recent = recent?.items ?: current.recent,
+                    pendingDraft = if (draftResult.isSuccess) {
+                        draftResult.getOrNull()
+                    } else {
+                        current.pendingDraft
+                    },
+                )
+            }
         }
     }
 

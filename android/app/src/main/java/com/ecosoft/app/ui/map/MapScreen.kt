@@ -265,9 +265,6 @@ private fun MapCanvas(
             verticalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
         ) {
             Row(
-                modifier = Modifier
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), EcoShape.full)
-                    .padding(horizontal = EcoSpacing.xs),
                 horizontalArrangement = Arrangement.spacedBy(EcoSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

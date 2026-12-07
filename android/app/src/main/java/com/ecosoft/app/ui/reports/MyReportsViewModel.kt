@@ -42,6 +42,7 @@ class MyReportsViewModel @Inject constructor(
     private val _state = MutableStateFlow(MyReportsUiState())
     val state: StateFlow<MyReportsUiState> = _state.asStateFlow()
     private val seen = mutableSetOf<String>()
+    private var firstResumeSkipped = false
 
     init {
         loadPage(reset = true)
@@ -62,6 +63,21 @@ class MyReportsViewModel @Inject constructor(
         if (_state.value.refreshing) return
         _state.update { it.copy(refreshing = true) }
         loadPage(reset = true, refreshing = true)
+    }
+
+    /**
+     * Called on every ON_RESUME. The initial load already happens in [init],
+     * so the first resume is skipped; later ones refresh silently so a status
+     * changed elsewhere (notifications, municipal actions) shows up on return.
+     * The flag lives in the ViewModel because the screen leaves composition
+     * while the detail is open.
+     */
+    fun onResumed() {
+        if (!firstResumeSkipped) {
+            firstResumeSkipped = true
+            return
+        }
+        refresh()
     }
 
     fun loadMore() {

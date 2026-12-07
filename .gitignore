@@ -11,6 +11,7 @@ Thumbs.db
 android/.gradle/
 android/build/
 android/app/build/
+android/app/release
 android/captures/
 android/local.properties
 android/.kotlin/

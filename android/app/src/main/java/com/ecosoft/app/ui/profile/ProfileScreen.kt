@@ -191,6 +191,7 @@ fun ProfileScreen(
                     title = "Eliminar cuenta",
                     subtitle = "Borra tu identidad y cierra la sesión",
                     onClick = { deleteDialog = true },
+                    destructive = true,
                 )
                 if (deleteError != null) {
                     EcoSnackbar(
@@ -252,13 +253,19 @@ private fun ProfileRow(
     title: String,
     subtitle: String,
     onClick: (() -> Unit)?,
+    destructive: Boolean = false,
 ) {
+    val accent = if (destructive) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
     EcoCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = accent,
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(EcoSpacing.md))
@@ -266,7 +273,7 @@ private fun ProfileRow(
                 Text(
                     text = title,
                     style = EcoType.titleMd,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = if (destructive) accent else MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = subtitle,
