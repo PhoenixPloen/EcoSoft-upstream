@@ -23,7 +23,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-val LocalEcoColors = staticCompositionLocalOf { DarkExtendedColors }
+val LocalEcoColors = staticCompositionLocalOf { LightExtendedColors }
 val LocalEcoMotion = staticCompositionLocalOf { EcoMotionState(reducedMotion = false) }
 
 object EcoTheme {
@@ -35,8 +35,8 @@ object EcoTheme {
 }
 
 /**
- * Dark-first theme. Dynamic colour is deliberately disabled to preserve the
- * EcoSoft brand; the light scheme is used only when the system asks for it.
+ * Light-first theme. Dynamic colour is deliberately disabled to preserve the
+ * EcoSoft brand; the dark scheme is the low-light counterpart from DESIGN.md.
  */
 @Composable
 fun EcoTheme(

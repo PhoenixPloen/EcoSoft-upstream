@@ -9,7 +9,7 @@ local.
 ```text
 android/  Kotlin + Jetpack Compose · MVVM por paquetes (ui → domain → data)
 backend/  Node.js 22 + Express 5 + TypeScript · routes → services → repositories
-infra/    PostgreSQL 16 + PostGIS 3.4 · MinIO (S3) · Docker Compose
+infra     docker-compose.yml en la raíz · PostgreSQL 16 + PostGIS 3.4 · MinIO (S3)
 ```
 
 ## Estructura del repositorio
@@ -46,7 +46,7 @@ infra/    PostgreSQL 16 + PostGIS 3.4 · MinIO (S3) · Docker Compose
 | Android Studio | última estable | SDK **37** (`android-37.0`), Build Tools 37.0.0 |
 | Node.js | 22 LTS | Backend y CI |
 | Docker Engine + Compose | v2+ | PostgreSQL/PostGIS y MinIO |
-| Android phys. | API 26+ | Mínimo soportado (`minSdk 26`) |
+| Dispositivo o emulador | API 26+ | Mínimo soportado (`minSdk 26`) |
 
 No se necesita instalar PostgreSQL ni MinIO: los contenedores del compose los
 proveen.
@@ -101,6 +101,10 @@ Credenciales sembradas (funcionan con el login real de D2):
 | `test@ecosoft.local` | `EcoSoft123!` | citizen |
 | `entidad@ecosoft.local` | `EcoSoft123!` | municipal |
 
+`npm run db:seed` usa esas contraseñas por defecto; puedes cambiarlas con
+`DEMO_CITIZEN_PASSWORD` / `DEMO_MUNICIPAL_PASSWORD` antes de sembrar, o rotarlas
+después con `npm run db:set-password -- <email> '<nueva>'`.
+
 Prueba rápida del API de autenticación:
 
 ```bash
@@ -119,13 +123,15 @@ sin él, la app ofrece solo correo/contraseña.
 ```bash
 cd android
 cp local.properties.example local.properties
-# Ajusta sdk.dir y, si aplica, BASE_URL_DEBUG.
+# Edita sdk.dir y, si aplica, BASE_URL_DEBUG.
 ./gradlew assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-En el emulador, `BASE_URL_DEBUG=http://10.0.2.2:3000/v1` alcanza el backend del
-host. En un dispositivo físico usa la IP LAN del equipo y el puerto 3000.
+El ejemplo incluye `BASE_URL_DEBUG`, `BASE_URL`, Google Sign-In, cámara del mapa
+y las claves de firma release (opcionales). En el emulador,
+`BASE_URL_DEBUG=http://10.0.2.2:3000/v1` alcanza el backend del host; en un
+dispositivo físico usa la IP LAN del equipo y el puerto 3000.
 
 La app abre en **Login** (splash → sesión). Regístrate o entra con los usuarios
 sembrados; el rol ciudadano ve Inicio/Mapa/Perfil y la entidad municipal ve
@@ -151,9 +157,7 @@ contrato visual. Detalles en [`android/README.md`](android/README.md).
 
 ## Design system
 
-- **Fuente de verdad:** [`DESIGN.md`](DESIGN.md). Ninguna pantalla inventa colores,
-  tipografías, radios o espaciados; todo sale de `EcoTheme`.
-- **Dark-first**, dynamic color desactivado. El modo claro se activa con el sistema.
+- **Light-first**, dynamic color desactivado. El modo oscuro se activa con el sistema.
 - Tokens en `android/.../core/designsystem/theme/`:
   `Color.kt`, `Type.kt`, `Shape.kt`, `Spacing.kt`, `Motion.kt`, `Theme.kt`.
 - Extensiones semánticas: `success`, prioridades y los cinco colores de corriente
@@ -182,7 +186,3 @@ CI:
   `testDebugUnitTest`, `lintDebug`.
 - `.github/workflows/backend.yml`: Node 22, `npm ci`, typecheck, lint, format,
   tests, build y migraciones/seed contra PostGIS + MinIO.
-
-Los workflows no contienen secretos reales. La integración E2E en dispositivo
-(cámara, GPS, push) se ejecuta manualmente en un teléfono físico; el emulador no
-es estable en el host de referencia (ver riesgos en `plan/README.md`).

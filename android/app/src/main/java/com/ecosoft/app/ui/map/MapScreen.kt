@@ -186,7 +186,7 @@ private fun MapCanvas(
             ))
 
     val priorityHigh = MaterialTheme.colorScheme.error.toArgb()
-    val priorityMedium = MaterialTheme.colorScheme.tertiary.toArgb()
+    val priorityMedium = EcoTheme.colors.priorityMedium.toArgb()
     val priorityLow = EcoTheme.colors.success.toArgb()
     val clusterColor = MaterialTheme.colorScheme.primaryContainer.toArgb()
     val labelColor = MaterialTheme.colorScheme.onPrimaryContainer.toArgb()

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Dark-first launch surface when the system requests night mode. -->
+    <!-- Dark counterpart launch surface when the system requests night mode. -->
     <style name="Theme.EcoSoft" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ecosoft_surface</item>
         <item name="android:statusBarColor">@color/ecosoft_surface</item>

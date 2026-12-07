@@ -1,13 +1,6 @@
-# EcoSoft · Android (D1)
+# EcoSoft · Android
 
-Cliente nativo en Kotlin + Jetpack Compose. D1 entregó el design system y el
-shell; **D2 añade identidad y acceso real** y **D4 la captura inteligente**:
-cámara CameraX, pipeline sin EXIF, ML Kit on-device, GPS, borrador Room y envío
-prefirmado idempotente. **D5 añade** mapa por prioridad con clusters, detalle con
-línea de tiempo, “Mis reportes” paginado y catálogo por corriente. La
-sincronización offline robusta está en D6 y **D8 añade notificaciones**:
-bandeja in-app, badge/campana y registro FCM (el push real se activa al
-añadir `google-services.json`; ver `../plan/d8-verification.md`).
+Cliente nativo en Kotlin + Jetpack Compose.
 
 ## Requisitos
 
@@ -16,7 +9,7 @@ añadir `google-services.json`; ver `../plan/d8-verification.md`).
 | JDK | **21** (el wrapper aprovisiona el toolchain si falta) |
 | Android Studio | última estable |
 | Android SDK | **37** (`android-37.0`), Build Tools 37.0.0 |
-| Dispositivo | Android API 26+ (físico recomendado) |
+| Dispositivo o emulador | Android API 26+ (físico recomendado) |
 
 `minSdk 26` · `targetSdk 37` · `compileSdk 37`.
 
@@ -31,25 +24,29 @@ añadir `google-services.json`; ver `../plan/d8-verification.md`).
 | KSP / Hilt | **2.3.12 / 2.60.1** | KSP 2.3.x ya no está atado a la versión de Kotlin |
 | `googleid` | **1.2.0** | La 1.2.1 exige metadata Kotlin 2.4; no usar con AGP 9.4 |
 
-> Desviación documentada de `plan/01-foundations.md`: el plan pedía no aplicar
-> `plugin.compose`, pero con AGP 9.4 + Kotlin integrado Compose no compila sin el
-> Compose Compiler Gradle plugin (`Starting in Kotlin 2.0, the Compose Compiler
-> Gradle plugin is required`). Se aplica únicamente ese plugin; el compilador de
-> Kotlin sigue siendo el de AGP.
-
 ## Configuración local
 
 ```bash
 cd android
 cp local.properties.example local.properties
+# Edita sdk.dir y, si aplica, BASE_URL_DEBUG / BASE_URL.
 ```
+
+Si abres el proyecto desde Android Studio (`android/` como raíz), Studio crea
+`local.properties` con `sdk.dir`; añade el resto de propiedades a mano.
 
 | Propiedad | Uso | Default |
 |---|---|---|
 | `sdk.dir` | Ruta del Android SDK | obligatorio |
 | `BASE_URL_DEBUG` | API desde debug (emulador → `10.0.2.2`) | `http://10.0.2.2:3000/v1` |
 | `BASE_URL` | API de release (solo HTTPS) | `https://api.ecosoft.example/v1` |
-| `GOOGLE_WEB_CLIENT_ID` | Audience de los ID tokens de Google (D2) | vacío (botón oculto) |
+| `GOOGLE_WEB_CLIENT_ID` | Audience de los ID tokens de Google | vacío (botón oculto) |
+| `DEFAULT_MAP_LAT/LNG/ZOOM` | Cámara inicial del mapa sin GPS | `-12.0535`, `-77.0872`, `13` |
+| `KEYSTORE_FILE` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD` | Firma release (D9) | vacío (APK sin firmar) |
+
+`local.properties` y `secrets.properties` nunca se versionan. Las mismas claves
+pueden definirse como variables de entorno (`BASE_URL`, `GOOGLE_WEB_CLIENT_ID`,
+etc.) si el build se ejecuta en CI.
 
 `local.properties` nunca se versiona. El mapa usa osmdroid + teselas de
 OpenStreetMap y **no requiere API key** (ver ADR-14).
@@ -57,14 +54,12 @@ OpenStreetMap y **no requiere API key** (ver ADR-14).
 `network_security_config`: release solo HTTPS; debug permite cleartext únicamente
 para `10.0.2.2`, `localhost` y `127.0.0.1`.
 
-## Release y firma (D9)
+## Release y firma
 
 - `versionName = "1.0.0"`; el APK release se firma si existen
   `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` y `KEY_PASSWORD` en
-  `android/local.properties` (no versionado).
-- En este equipo se generó `android/keystore/ecosoft-release.jks` (ignorado por
-  git) y las credenciales están en `local.properties`. **Guardar copia segura**:
-  sin ese keystore no se pueden publicar actualizaciones.
+  `android/local.properties` (no versionado). Sin ellas, `assembleRelease`
+  produce un APK **sin firmar**.
 - `BASE_URL` de release apunta a `https://ecosoft-api.onrender.com/v1` en
   `local.properties`; ajustarlo si el servicio de Render cambia de nombre.
 - Compilar: `./gradlew assembleRelease` (APK) y, opcionalmente,
@@ -77,13 +72,13 @@ para `10.0.2.2`, `localhost` y `127.0.0.1`.
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Build de release con R8 (APK sin firmar hasta D9):
+Build de release (firmado si configuraste el keystore):
 
 ```bash
 ./gradlew assembleRelease
 ```
 
-## Sesión y navegación (D2)
+## Sesión y navegación
 
 - Splash muestra el estado de sesión (sin red): `Authenticated` → shell del rol;
   `Unauthenticated` → Login.
@@ -105,8 +100,7 @@ adb shell am start -a android.intent.action.VIEW -d "ecosoft://reports/demo"
 
 ## Galería de componentes (solo debug)
 
-**Perfil → Galería de componentes** (`debug/gallery`). Es el contrato visual para
-D4/D5/D7 y permite revisar:
+**Perfil → Galería de componentes** (`debug/gallery`). Permite revisar:
 
 - Color (superficies, marca, semántica y corrientes normativas).
 - Tipografía (13 estilos) y formas (4/8/12/16/24/full).
@@ -117,7 +111,7 @@ D4/D5/D7 y permite revisar:
 La implementación vive en `app/src/debug/`; el source set `release` solo contiene
 un `galleryGraph` vacío, por lo que la galería no se empaqueta en release.
 
-## Captura (D4)
+## Captura
 
 - **Permisos:** `CAMERA`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`
   (declarados en el manifest; se piden en contexto). Galería con Photo Picker.
@@ -138,7 +132,7 @@ un `galleryGraph` vacío, por lo que la galería no se empaqueta en release.
 - **Emulador + MinIO local:** ejecuta `adb reverse tcp:9000 tcp:9000` para que la
   URL prefirmada (`localhost:9000`) sea alcanzable desde el dispositivo.
 
-## Sincronización offline (D6)
+## Sincronización offline
 
 - **Cola durable:** Room v2 (`draft_reports`) con estados `DRAFT`, `QUEUED`,
   `SYNCING`, `SYNCED`, `RETRYABLE`, `NEEDS_REVIEW`, `PERMANENT_FAILURE` y
@@ -157,7 +151,7 @@ un `galleryGraph` vacío, por lo que la galería no se empaqueta en release.
 - **Disparadores:** confirmar (QUEUED), arranque de la app, recuperación de
   conectividad y reintento manual.
 
-## Consola municipal (D7)
+## Consola municipal
 
 - **Bandeja priorizada** (`ui/municipal`): orden por score del servidor, conteos
   por nivel/estado, cards con score, thumb autenticada, zona más cercana y
@@ -179,10 +173,9 @@ un `galleryGraph` vacío, por lo que la galería no se empaqueta en release.
   “Zonas” en el mapa y en Perfil; el deep link de reporte redirige al detalle
   municipal cuando el rol es entidad.
 
-## Mapa, historial y catálogo (D5)
+## Mapa, historial y catálogo
 
-- **Mapa:** `osmdroid-android 6.1.20` con teselas `MAPNIK` de OpenStreetMap
-  (ver ADR-14), `EcoMapView` (AndroidView + lifecycle), filtros
+- **Mapa:** `osmdroid-android 6.1.20` con teselas `MAPNIK` de OpenStreetMap, `EcoMapView` (AndroidView + lifecycle), filtros
   Todas/Alta/Media/Baja, `MapLegend`, debounce de 400 ms sobre `bbox`, cache en
   memoria por bbox+filtro, clusters por rejilla propios (zoom < 14) y pines
   individuales (zoom ≥ 14), hoja de vista previa.
@@ -274,21 +267,3 @@ dispositivo físico con la galería. Ver `plan/d1-verification.md`.
 Roboto y Roboto Flex se incluyen como recursos locales (instancias estáticas de
 los pesos 400/500/600/700). Licencias OFL en
 `app/src/main/assets/licenses/`. No hay descargas de fuentes en runtime.
-
-## Problemas conocidos
-
-- **Android Studio Flatpak: “The specified initialization script
-  `/tmp/ijMapperN.gradle` does not exist”.** Studio crea ese script dentro de su
-  `/tmp` privado del sandbox, pero puede reutilizar un daemon de Gradle lanzado
-  desde la terminal, cuyo `/tmp` (y cuyo `/app/extra`) no son visibles dentro del
-  sandbox. Solución inmediata: `./gradlew --stop` y volver a sincronizar. Para
-  evitarlo de forma permanente, usa un **Gradle user home** distinto para Studio
-  (Settings → Build, Execution, Deployment → Build Tools → Gradle) o instala
-  Android Studio sin Flatpak. Tras cualquier build por terminal, ejecuta
-  `./gradlew --stop` antes de volver a Studio.
-- El emulador de este host (Fedora 43 + Mesa radeonsi) muere con SIGSEGV en
-  `RenderThread`; usa un dispositivo físico. Ver riesgo global en `plan/README.md`.
-- Los mapas requieren Play Services y una API key restringida por package +
-  SHA-1; se configuran en D5.
-- La BOM de Compose está fijada a 2026.09.00 porque 2026.11 exige
-  `compileSdk 37.1`; actualizar ambas cosas a la vez.

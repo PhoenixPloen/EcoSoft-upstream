@@ -1,15 +1,19 @@
-# EcoSoft · Backend (D1 + D2 + D3)
+# EcoSoft · Backend (D1–D3, D7–D9)
 
 Express 5 + TypeScript 5 API for EcoSoft. D1 shipped the foundations:
 validated configuration, structured logging, RFC 9457 errors, OpenAPI 3.1 at
 `/docs`, liveness/readiness probes, PostgreSQL/PostGIS migrations, MinIO storage
 bootstrap and CI. D2 added identity and access (local/Google sign-in, rotating
-refresh tokens, roles). D3 adds the full reporting backend: normative catalog,
+refresh tokens, roles). D3 added the full reporting backend: normative catalog,
 presigned uploads with sharp sanitization, authenticated media proxy, report
 CRUD, audited status changes, recurrence clusters and the configurable priority
-engine with sensitive zones.
+engine with sensitive zones. D7 added the municipal prioritized inbox and
+zone administration. D8 added the in-app notification inbox and the FCM outbox
+(push optional). D9 added account deletion, deployment configuration and the
+release hardening.
 
-Notifications land in D8; the Android screens are D4/D5/D7.
+The Android client is documented in `../android/README.md`; local and Render
+deployment steps live in `../plan/render-deployment.md`.
 
 ---
 
@@ -134,6 +138,10 @@ anything required is missing or invalid; secret values never appear in errors.
 | `PRIORITY_HAZARD_FLOOR`               | no       | `media`                 | `media` raises a low-severity `peligroso` report to the media floor.                    |
 | `PRIORITY_CONFIG_VERSION`             | no       | `2`                     | Stored in every breakdown; bump when weights/type catalog change.                       |
 | `SEED_CENTER_LAT` / `SEED_CENTER_LNG` | no       | `4.7110` / `-74.0721`   | Demo zone/report center (Bogotá). Seed only.                                            |
+| `DEMO_CITIZEN_PASSWORD`               | no       | `EcoSoft123!`           | Password for `test@ecosoft.local` when running `db:seed` (≥ 8 characters).               |
+| `DEMO_MUNICIPAL_PASSWORD`             | no       | `EcoSoft123!`           | Password for `entidad@ecosoft.local` when running `db:seed`.                             |
+| `PUSH_DISABLED`                       | no       | `false`                 | `true` drains the notification outbox without calling FCM; the in-app inbox still works. |
+| `FIREBASE_SERVICE_ACCOUNT_JSON`       | no       | _(empty)_               | Firebase service-account JSON (raw or base64). Empty disables real push.                |
 
 Compose also reads `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`,
 `POSTGRES_PORT`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `MINIO_PORT`,

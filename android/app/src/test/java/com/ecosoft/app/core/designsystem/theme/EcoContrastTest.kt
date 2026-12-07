@@ -31,6 +31,7 @@ class EcoContrastTest {
         assertPair("onTertiaryContainer/tertiaryContainer", DarkOnTertiaryContainer, DarkTertiaryContainer)
         assertPair("onErrorContainer/errorContainer", DarkOnErrorContainer, DarkErrorContainer)
         assertPair("onSuccessContainer/successContainer", DarkOnSuccessContainer, DarkSuccessContainer)
+        assertPair("onWarningContainer/warningContainer", DarkOnWarningContainer, DarkWarningContainer)
     }
 
     @Test
@@ -43,6 +44,7 @@ class EcoContrastTest {
         assertPair("onTertiaryContainer/tertiaryContainer", LightOnTertiaryContainer, LightTertiaryContainer)
         assertPair("onErrorContainer/errorContainer", LightOnErrorContainer, LightErrorContainer)
         assertPair("onSuccessContainer/successContainer", LightOnSuccessContainer, LightSuccessContainer)
+        assertPair("onWarningContainer/warningContainer", LightOnWarningContainer, LightWarningContainer)
     }
 
     @Test

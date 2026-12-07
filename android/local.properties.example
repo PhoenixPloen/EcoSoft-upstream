@@ -1,0 +1,32 @@
+# Copy this file to `local.properties` and adjust the values.
+# `local.properties` is machine-specific and never committed.
+
+# Required: path to your Android SDK (Android Studio usually sets it).
+sdk.dir=/path/to/Android/Sdk
+
+# --- API endpoints -------------------------------------------------------
+# Debug build. The default reaches the host backend from the Android emulator.
+BASE_URL_DEBUG=http://10.0.2.2:3000/v1
+# On a physical device use the host LAN IP instead, e.g.:
+# BASE_URL_DEBUG=http://192.168.1.20:3000/v1
+
+# Release build (must be HTTPS). Production points at Render.
+BASE_URL=https://ecosoft-api.onrender.com/v1
+
+# --- Optional ------------------------------------------------------------
+# Google OAuth "Web application" client ID (same value as backend/.env).
+# Empty hides the Google sign-in button.
+GOOGLE_WEB_CLIENT_ID=
+
+# Default map camera when the device has no known location.
+DEFAULT_MAP_LAT=-12.0535
+DEFAULT_MAP_LNG=-77.0872
+DEFAULT_MAP_ZOOM=13
+
+# --- Release signing (optional) -----------------------------------------
+# Required only for `assembleRelease`. Without these the release APK is
+# unsigned. Paths are relative to the `android/` directory.
+# KEYSTORE_FILE=keystore/ecosoft-release.jks
+# KEYSTORE_PASSWORD=
+# KEY_ALIAS=ecosoft
+# KEY_PASSWORD=
