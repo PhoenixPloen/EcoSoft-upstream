@@ -21,6 +21,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +46,7 @@ import com.ecosoft.app.core.designsystem.theme.EcoSpacing
 import com.ecosoft.app.core.designsystem.theme.EcoTheme
 import com.ecosoft.app.core.designsystem.theme.EcoType
 import com.ecosoft.app.domain.model.UserRole
+import com.ecosoft.app.core.navigation.Destinations
 
 /**
  * Perfil (D2-T10): avatar con inicial, identidad, rol, accesos futuros y
@@ -54,10 +57,11 @@ fun ProfileScreen(
     destinations: List<com.ecosoft.app.core.designsystem.component.EcoBottomDestination>,
     selectedRoute: String?,
     onSelect: (String) -> Unit,
-    onOpenGallery: (() -> Unit)?,
     onOpenReports: (() -> Unit)? = null,
     onOpenZones: (() -> Unit)? = null,
     onOpenInfo: ((String?) -> Unit)? = null,
+    onOpenPrivacy: () -> Unit,
+    onOpenRewards: (() -> Unit)? = null,
     onOpenNotifications: (() -> Unit)? = null,
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
@@ -67,6 +71,9 @@ fun ProfileScreen(
     var logoutDialog by remember { mutableStateOf(false) }
     var deleteDialog by remember { mutableStateOf(false) }
     val unreadCount by viewModel.unreadCount.collectAsStateWithLifecycle()
+    val impact by viewModel.impact.collectAsStateWithLifecycle()
+    val pushEnabled by viewModel.pushEnabled.collectAsStateWithLifecycle()
+    LaunchedEffect(user?.id) { viewModel.refreshImpact() }
 
     com.ecosoft.app.ui.common.EcoShell(
         title = "Perfil",
@@ -139,6 +146,16 @@ fun ProfileScreen(
                 }
 
                 if (onOpenReports != null) {
+                    impact?.let { stats ->
+                        EcoCard(Modifier.fillMaxWidth()) {
+                            Text("Tu impacto", style = EcoType.titleMd)
+                            Text("${stats.sent} enviados · ${stats.resolved} resueltos", style = EcoType.bodyMd)
+                            stats.points?.let { points ->
+                                val level = if (points >= 200) "Canje habilitado" else "En progreso"
+                                Text("$points ecopuntos · $level", style = EcoType.bodySm)
+                            }
+                        }
+                    }
                     ProfileRow(
                         icon = EcoIcons.Map,
                         title = "Mis reportes",
@@ -162,6 +179,19 @@ fun ProfileScreen(
                         subtitle = if (unread > 0) "$unread sin leer" else "Bandeja y avisos de estado",
                         onClick = onOpenNotifications,
                     )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Avisos en este teléfono", style = EcoType.labelLg, modifier = Modifier.weight(1f))
+                        Switch(checked = pushEnabled, onCheckedChange = viewModel::setPushEnabled)
+                    }
+                }
+                if (onOpenRewards != null) {
+                    val citizen = selectedRoute == Destinations.CITIZEN_PROFILE
+                    ProfileRow(
+                        icon = EcoIcons.CheckCircle,
+                        title = if (citizen) "Mis bonificaciones" else "Gestionar canjes",
+                        subtitle = if (citizen) "Saldo, recompensas e historial de ecopuntos" else "Solicitudes de ecopuntos",
+                        onClick = onOpenRewards,
+                    )
                 }
                 if (onOpenInfo != null) {
                     ProfileRow(
@@ -175,16 +205,8 @@ fun ProfileScreen(
                     icon = EcoIcons.Info,
                     title = "Privacidad",
                     subtitle = "Datos, ubicación e imágenes",
-                    onClick = onOpenInfo?.let { open -> { open("privacy") } },
+                    onClick = onOpenPrivacy,
                 )
-                if (onOpenGallery != null) {
-                    ProfileRow(
-                        icon = EcoIcons.Filter,
-                        title = "Galería de componentes",
-                        subtitle = "Contrato visual · solo debug",
-                        onClick = onOpenGallery,
-                    )
-                }
 
                 ProfileRow(
                     icon = EcoIcons.Delete,

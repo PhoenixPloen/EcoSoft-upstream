@@ -6,11 +6,19 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,12 +31,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,7 +67,6 @@ import com.ecosoft.app.core.designsystem.component.EcoPrimaryButton
 import com.ecosoft.app.core.designsystem.component.EcoSecondaryButton
 import com.ecosoft.app.core.designsystem.component.EcoTextAction
 import com.ecosoft.app.core.designsystem.component.FilterPill
-import com.ecosoft.app.core.designsystem.component.MapLegend
 import com.ecosoft.app.core.designsystem.component.PriorityChip
 import com.ecosoft.app.core.designsystem.component.StatusChip
 import com.ecosoft.app.core.designsystem.icon.EcoIcons
@@ -67,13 +78,18 @@ import com.ecosoft.app.ui.common.EcoAsyncImage
 import com.ecosoft.app.domain.map.MAX_MAP_ZOOM
 import com.ecosoft.app.domain.map.MapViewport
 import com.ecosoft.app.domain.model.Priority
+import com.ecosoft.app.domain.model.ReportStatus
+import com.ecosoft.app.domain.repository.MapReportFilters
 import com.ecosoft.app.domain.model.ReportSummary
 import com.ecosoft.app.ui.common.EcoShell
 import com.ecosoft.app.ui.home.formatRelative
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
 
 /**
  * Mapa (D5-T1..T4): OpenStreetMap tiles via osmdroid with priority markers,
@@ -97,6 +113,7 @@ fun MapScreen(
         destinations = destinations,
         selectedRoute = selectedRoute,
         onSelect = onSelect,
+        showBrand = !municipal,
         actions = {
             if (municipal && onOpenZones != null) {
                 com.ecosoft.app.core.designsystem.component.EcoTextAction(
@@ -106,7 +123,7 @@ fun MapScreen(
             }
         },
     ) {
-        MapCanvas(state = state, viewModel = viewModel, onStartCapture = onStartCapture)
+        MapCanvas(state = state, viewModel = viewModel, onStartCapture = onStartCapture, showExamples = !municipal)
         if (state.selected != null) {
             ReportPreviewSheet(
                 report = state.selected!!,
@@ -125,6 +142,7 @@ private fun MapCanvas(
     state: MapUiState,
     viewModel: MapViewModel,
     onStartCapture: () -> Unit,
+    showExamples: Boolean,
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -185,14 +203,64 @@ private fun MapCanvas(
                 Manifest.permission.ACCESS_FINE_LOCATION,
             ))
 
-    val priorityHigh = MaterialTheme.colorScheme.error.toArgb()
+    val priorityHigh = EcoTheme.colors.priorityHigh.toArgb()
     val priorityMedium = EcoTheme.colors.priorityMedium.toArgb()
-    val priorityLow = EcoTheme.colors.success.toArgb()
+    val priorityLow = EcoTheme.colors.priorityLow.toArgb()
     val clusterColor = MaterialTheme.colorScheme.primaryContainer.toArgb()
     val labelColor = MaterialTheme.colorScheme.onPrimaryContainer.toArgb()
 
     val overlay = remember { ReportsOverlay() }
     var mapView by remember { mutableStateOf<MapView?>(null) }
+    var demoVisible by rememberSaveable { mutableStateOf(false) }
+    var demoPriority by rememberSaveable { mutableStateOf<Priority?>(null) }
+    var exampleId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var fullExample by rememberSaveable { mutableStateOf(false) }
+    var filtersOpen by rememberSaveable { mutableStateOf(false) }
+    val currentPosition = if (hasLocationPermission) state.userPosition else null
+
+    androidx.compose.runtime.DisposableEffect(
+        mapView, demoVisible, demoPriority, currentPosition, priorityHigh, priorityMedium, priorityLow,
+    ) {
+        val map = mapView
+        val added = mutableListOf<Marker>()
+        if (map != null) {
+            fun marker(point: GeoPoint, color: Int, caption: String, action: (() -> Unit)? = null) {
+                val bitmap = MapMarkerPainter.dot(context, color)
+                val drawable = BitmapDrawable(context.resources, bitmap).apply {
+                    setBounds(0, 0, bitmap.width, bitmap.height)
+                }
+                added.add(Marker(map).apply {
+                    position = point
+                    title = caption
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                    icon = drawable
+                    if (action != null) setOnMarkerClickListener { _, _ ->
+                        action()
+                        true
+                    }
+                })
+            }
+            if (demoVisible) {
+                val colors = mapOf(Priority.HIGH to priorityHigh, Priority.MEDIUM to priorityMedium, Priority.LOW to priorityLow)
+                mapExamples.filter { demoPriority == null || it.priority == demoPriority }.forEach { item ->
+                    marker(GeoPoint(item.latitude, item.longitude), colors.getValue(item.priority), item.title) {
+                        fullExample = false
+                        exampleId = item.number
+                    }
+                }
+            } else {
+                currentPosition?.let {
+                    marker(GeoPoint(it.latitude, it.longitude), Color(0xFF205AC8).toArgb(), "Tu ubicación")
+                }
+            }
+            map.overlays.addAll(added)
+            map.invalidate()
+        }
+        onDispose {
+            map?.overlays?.removeAll(added.toSet())
+            map?.invalidate()
+        }
+    }
 
     LaunchedEffect(mapView) {
         val map = mapView ?: return@LaunchedEffect
@@ -219,6 +287,7 @@ private fun MapCanvas(
         viewModel.consumeFocus()
     }
     LaunchedEffect(
+        demoVisible,
         state.clusters,
         priorityHigh,
         priorityMedium,
@@ -237,13 +306,38 @@ private fun MapCanvas(
                 clusterTextColor = labelColor,
             )
         }
-        overlay.clusters = state.clusters
+        overlay.clusters = if (demoVisible) emptyList() else state.clusters
         mapView?.invalidate()
     }
 
-    Box(
+    Column(Modifier.fillMaxSize()) {
+        MapControls(
+            selected = if (demoVisible) setOfNotNull(demoPriority) else state.filters,
+            demo = demoVisible,
+            canShowExamples = showExamples,
+            onClear = { if (demoVisible) demoPriority = null else viewModel.clearPriority() },
+            onFilter = { priority ->
+                if (demoVisible) demoPriority = priority.takeUnless { demoPriority == it }
+                else viewModel.setPriorityFilter(priority)
+            },
+            onMode = { examples ->
+                if (examples != demoVisible) {
+                    demoVisible = examples
+                    if (examples) {
+                        demoPriority = null
+                        viewModel.select(null)
+                        viewModel.showExampleArea()
+                    } else viewModel.restoreReportsArea()
+                }
+            },
+            hasExtraFilters = state.reportFilters != MapReportFilters(),
+            onOpenFilters = { filtersOpen = true },
+        )
+        Box(
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxWidth()
+            .weight(1f)
+            .clipToBounds()
             .background(MaterialTheme.colorScheme.surfaceContainer),
     ) {
         EcoMapView(
@@ -252,37 +346,12 @@ private fun MapCanvas(
                 .fillMaxSize()
                 .semantics {
                     contentDescription =
-                        "Mapa con ${state.reports.size} reportes en ${state.clusters.size} grupos"
+                        if (demoVisible) "Mapa de ejemplos"
+                        else "Mapa con ${state.reports.size} reportes en ${state.clusters.size} grupos"
                 },
-            onViewportChanged = viewModel::onViewportChanged,
+            onViewportChanged = { if (!demoVisible) viewModel.onViewportChanged(it) },
             onMapReady = { mapView = it },
         )
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(EcoSpacing.page),
-            verticalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(EcoSpacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FilterPill(
-                    label = "Todas",
-                    selected = state.filters.isEmpty(),
-                    onClick = viewModel::clearFilters,
-                )
-                Priority.entries.forEach { priority ->
-                    FilterPill(
-                        label = priority.label,
-                        selected = state.filters == setOf(priority),
-                        onClick = { viewModel.setPriorityFilter(priority) },
-                    )
-                }
-            }
-            MapLegend()
-        }
 
         Text(
             text = "© OpenStreetMap contributors",
@@ -302,7 +371,7 @@ private fun MapCanvas(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(horizontal = EcoSpacing.page)
-                .padding(top = 104.dp),
+                .padding(top = EcoSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
         ) {
             if (!hasLocationPermission && !permissionBannerDismissed) {
@@ -339,11 +408,11 @@ private fun MapCanvas(
             }
         }
 
-        if (state.tooMany) {
+        if (!demoVisible && state.tooMany) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 150.dp),
+                    .padding(top = 88.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 shape = EcoShape.md,
             ) {
@@ -356,11 +425,11 @@ private fun MapCanvas(
             }
         }
 
-        state.error?.let { error ->
+        state.error?.takeUnless { demoVisible }?.let { error ->
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 200.dp),
+                    .padding(top = 104.dp),
                 color = MaterialTheme.colorScheme.errorContainer,
                 shape = EcoShape.md,
             ) {
@@ -382,16 +451,18 @@ private fun MapCanvas(
             }
         }
 
-        if (state.clusters.isEmpty() && !state.loading && state.error == null) {
+        if (!demoVisible && state.clusters.isEmpty() && !state.loading && state.error == null) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 170.dp),
+                    .padding(top = 104.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 shape = EcoShape.md,
             ) {
                 Text(
-                    text = "No hay reportes en esta zona. Mueve el mapa o crea el primero.",
+                    text = if (state.filters.isEmpty() && state.reportFilters == MapReportFilters()) {
+                        "No hay reportes en esta zona. Mueve el mapa para explorar."
+                    } else "No hay reportes que coincidan con estos filtros.",
                     style = EcoType.bodySm,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(EcoSpacing.md),
@@ -399,7 +470,24 @@ private fun MapCanvas(
             }
         }
 
-        Column(
+        if (!demoVisible && state.loading && state.clusters.isEmpty()) {
+            Surface(
+                modifier = Modifier.align(Alignment.Center),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                shape = EcoShape.md,
+            ) {
+                Row(
+                    Modifier.padding(EcoSpacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Text("Cargando reportes", style = EcoType.bodySm)
+                }
+            }
+        }
+
+        if (!demoVisible) Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(EcoSpacing.page),
@@ -432,11 +520,206 @@ private fun MapCanvas(
                     icon = EcoIcons.MyLocation,
                 )
             }
-            EcoFab(
+            if (showExamples) EcoFab(
                 onClick = onStartCapture,
                 contentDescription = "Reportar punto",
                 icon = EcoIcons.Add,
             )
+        }
+        }
+    }
+    if (filtersOpen) {
+        MapFilterDialog(state.reportFilters, state.filters, { filtersOpen = false }, onApply = { filters, zone, priorities ->
+            viewModel.applyFilters(filters, zone, priorities)
+            filtersOpen = false
+        })
+    }
+    mapExamples.firstOrNull { demoVisible && it.number == exampleId }?.let { example ->
+        val close = { exampleId = null }
+        if (fullExample) MapExampleDetail(example, close) { latitude, longitude ->
+            close()
+            viewModel.focusExample(latitude, longitude)
+        } else MapExamplePreview(example, close) { fullExample = true }
+    }
+}
+
+@Composable
+private fun MapControls(
+    selected: Set<Priority>,
+    demo: Boolean,
+    canShowExamples: Boolean,
+    onClear: () -> Unit,
+    onFilter: (Priority) -> Unit,
+    onMode: (Boolean) -> Unit,
+    hasExtraFilters: Boolean,
+    onOpenFilters: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = EcoSpacing.page, vertical = EcoSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(EcoSpacing.xs),
+    ) {
+        if (canShowExamples) {
+            Row(horizontalArrangement = Arrangement.spacedBy(EcoSpacing.sm)) {
+                FilterPill("Reportes", !demo, { onMode(false) })
+                FilterPill("Ejemplos", demo, { onMode(true) })
+            }
+        }
+        Surface(Modifier.fillMaxWidth(), shape = EcoShape.lg, color = scheme.surface,
+            border = BorderStroke(1.dp, scheme.outlineVariant)) {
+            Column(Modifier.padding(horizontal = EcoSpacing.sm, vertical = EcoSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(EcoSpacing.xs)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    FilterHeading("Prioridad")
+                    Spacer(Modifier.weight(1f))
+                    if (!demo) TextButton(onClick = onOpenFilters,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
+                        Text(if (hasExtraFilters) "Más filtros · activos" else "Más filtros", style = EcoType.labelLg)
+                        Icon(EcoIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(17.dp))
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EcoSpacing.xs)) {
+                    MapFilterOption("Todas", selected.isEmpty(), onClear, modifier = Modifier.weight(1f))
+                    Priority.entries.forEach { priority ->
+                        MapFilterOption(priority.label, selected == setOf(priority), { onFilter(priority) },
+                            modifier = Modifier.weight(1f), color = priorityColor(priority))
+                    }
+                }
+                PriorityLegend()
+            }
+        }
+        if (demo) Text("Ejemplos ficticios en Lima. Toca un marcador para abrir su ficha.", style = EcoType.bodySm)
+    }
+}
+
+@Composable
+private fun FilterHeading(title: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Box(Modifier.width(3.dp).height(22.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+        Text(title, style = EcoType.titleMd)
+    }
+}
+
+@Composable
+private fun priorityColor(priority: Priority): Color = when (priority) {
+    Priority.HIGH -> EcoTheme.colors.priorityHigh
+    Priority.MEDIUM -> EcoTheme.colors.priorityMedium
+    Priority.LOW -> EcoTheme.colors.priorityLow
+}
+
+@Composable
+private fun PriorityLegend() {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Priority.entries.forEachIndexed { index, priority ->
+            if (index > 0) VerticalDivider(Modifier.height(32.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            val meaning = when (priority) {
+                Priority.HIGH -> "Atención urgente"
+                Priority.MEDIUM -> "Atención moderada"
+                Priority.LOW -> "Prioridad baja"
+            }
+            Row(Modifier.weight(1f).padding(horizontal = 5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.padding(top = 4.dp).size(8.dp).background(priorityColor(priority), CircleShape))
+                Column {
+                    Text(priority.label, style = EcoType.labelLg)
+                    Text(meaning, style = EcoType.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MapFilterOption(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.heightIn(min = 42.dp).selectable(selected, onClick = onClick),
+        shape = RoundedCornerShape(50),
+        color = if (selected) scheme.primaryContainer else scheme.surfaceContainer,
+        contentColor = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
+        border = if (selected) BorderStroke(1.dp, scheme.primary) else null,
+    ) {
+        Row(Modifier.padding(horizontal = 7.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (color != null) Box(Modifier.size(9.dp).background(color, CircleShape))
+            Text(label, style = if (selected) EcoType.labelLg else EcoType.bodySm)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MapFilterDialog(
+    initial: MapReportFilters,
+    initialPriorities: Set<Priority>,
+    onDismiss: () -> Unit,
+    onApply: (MapReportFilters, com.ecosoft.app.domain.model.SensitiveZone?, Set<Priority>) -> Unit,
+    zonesViewModel: com.ecosoft.app.ui.zones.ZonesViewModel = hiltViewModel(),
+) {
+    val zones by zonesViewModel.state.collectAsStateWithLifecycle()
+    var filters by remember { mutableStateOf(initial) }
+    var priority by rememberSaveable { mutableStateOf(initialPriorities.singleOrNull()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Más filtros", style = EcoType.headlineMd) },
+        text = {
+            Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(EcoSpacing.md)) {
+                FilterGroup("Prioridad") {
+                    MapFilterOption("Todas", priority == null, { priority = null })
+                    Priority.entries.forEach { value ->
+                        MapFilterOption(value.label, priority == value, { priority = value }, color = priorityColor(value))
+                    }
+                }
+                FilterGroup("Estado") {
+                    (listOf(null) + ReportStatus.entries).forEach { status ->
+                        MapFilterOption(status?.label ?: "Todos", filters.status == status, { filters = filters.copy(status = status) })
+                    }
+                }
+                FilterGroup("Fecha") {
+                    listOf(null, 7L, 30L, 90L).forEach { days ->
+                        MapFilterOption(days?.let { "Últimos $it días" } ?: "Cualquier fecha", filters.days == days,
+                            { filters = filters.copy(days = days) })
+                    }
+                }
+                FilterGroup("Zona sensible") {
+                    MapFilterOption("Cualquier zona", filters.zoneId == null, { filters = filters.copy(zoneId = null) })
+                    zones.zones.filter { it.isActive }.forEach { zone ->
+                        MapFilterOption(zone.name, filters.zoneId == zone.id, { filters = filters.copy(zoneId = zone.id) })
+                    }
+                }
+                if (zones.loading) Text("Cargando zonas…", style = EcoType.bodySm)
+                if (zones.error != null) EcoTextAction("Volver a cargar zonas", zonesViewModel::load)
+            }
+        },
+        confirmButton = {
+            EcoPrimaryButton("Aplicar", {
+                onApply(filters, zones.zones.find { it.id == filters.zoneId }, setOfNotNull(priority))
+            })
+        },
+        dismissButton = {
+            EcoTextAction("Limpiar", {
+                filters = MapReportFilters()
+                priority = null
+            })
+        },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FilterGroup(title: String, options: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(EcoSpacing.xs)) {
+        FilterHeading(title)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(EcoSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(EcoSpacing.xs)) {
+            options()
         }
     }
 }

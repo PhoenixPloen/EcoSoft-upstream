@@ -80,6 +80,9 @@ fun MunicipalReportDetailScreen(
     viewModel: MunicipalReportDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val rewards: com.ecosoft.app.ui.rewards.RewardsViewModel = hiltViewModel()
+    val rewardsState by rewards.state.collectAsStateWithLifecycle()
+    var verifyReward by remember { mutableStateOf(false) }
     var pendingAction by remember { mutableStateOf<StatusAction?>(null) }
 
     Column(
@@ -120,6 +123,16 @@ fun MunicipalReportDetailScreen(
                             StatusChip(detail.status)
                         }
                         ScoreCard(detail)
+                        if (detail.status != ReportStatus.PENDING) {
+                            EcoSecondaryButton(
+                                text = if (rewardsState.verified) "Reporte validado para ecopuntos" else "Validar para ecopuntos",
+                                onClick = { verifyReward = true },
+                                enabled = !rewardsState.verified,
+                                loading = rewardsState.working,
+                                fullWidth = true,
+                            )
+                            rewardsState.message?.let { Text(it, style = EcoType.bodySm) }
+                        }
                         detail.breakdown?.let { breakdown ->
                             BreakdownCard(breakdown)
                         }
@@ -230,6 +243,20 @@ fun MunicipalReportDetailScreen(
                 pendingAction = null
                 viewModel.changeStatus(action.target, note)
             },
+        )
+    }
+    if (verifyReward) {
+        AlertDialog(
+            onDismissRequest = { verifyReward = false },
+            title = { Text("Acreditar ecopuntos") },
+            text = { Text("Confirma que el reporte fue verificado y que no duplica un incidente ya acreditado.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    verifyReward = false
+                    state.detail?.let { rewards.verify(it.id) }
+                }) { Text("Acreditar") }
+            },
+            dismissButton = { TextButton(onClick = { verifyReward = false }) { Text("Cancelar") } },
         )
     }
 }

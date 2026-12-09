@@ -8,6 +8,7 @@ import com.ecosoft.app.core.network.dto.ReportSummaryDto
 import com.ecosoft.app.core.network.dto.StatusEventDto
 import com.ecosoft.app.core.network.dto.UploadRequest
 import com.ecosoft.app.core.network.dto.UploadResponse
+import kotlinx.serialization.Serializable
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
@@ -17,6 +18,9 @@ import retrofit2.http.Query
 
 /** Report upload and creation endpoints (D3 contract frozen in the plan). */
 interface ReportApi {
+    @POST("reports/assistant")
+    suspend fun askAssistant(@Body body: ReportAssistantRequest): Response<ReportAssistantResponse>
+
     @POST("uploads")
     suspend fun requestUpload(@Body body: UploadRequest): Response<UploadResponse>
 
@@ -34,12 +38,15 @@ interface ReportApi {
         @Query("sort") sort: String? = null,
         @Query("page") page: Int = 1,
         @Query("pageSize") pageSize: Int = 20,
+        @Query("from") from: String? = null,
+        @Query("zoneId") zoneId: String? = null,
     ): Response<PageDto<ReportSummaryDto>>
 
     @GET("reports/mine")
     suspend fun myReports(
         @Query("page") page: Int = 1,
         @Query("pageSize") pageSize: Int = 20,
+        @Query("status") status: String? = null,
     ): Response<PageDto<ReportSummaryDto>>
 
     @GET("reports/{id}")
@@ -48,3 +55,9 @@ interface ReportApi {
     @GET("reports/{id}/history")
     suspend fun reportHistory(@Path("id") id: String): Response<List<StatusEventDto>>
 }
+
+@Serializable
+data class ReportAssistantRequest(val topic: String, val guidance: String)
+
+@Serializable
+data class ReportAssistantResponse(val answer: String? = null)
