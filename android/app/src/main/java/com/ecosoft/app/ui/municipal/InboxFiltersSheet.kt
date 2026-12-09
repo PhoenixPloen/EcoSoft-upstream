@@ -142,10 +142,18 @@ fun InboxFiltersSheet(
             }
 
             FilterGroup("Fecha") {
+                FilterPill(
+                    label = "Todo el historial",
+                    selected = draft.fromEpochMs == 0L && draft.toEpochMs == null,
+                    onClick = {
+                        dateDays = null
+                        draft = draft.copy(fromEpochMs = 0L, toEpochMs = null)
+                    },
+                )
                 DATE_PRESETS.forEach { (days, label) ->
                     FilterPill(
                         label = label,
-                        selected = dateDays == days,
+                        selected = dateDays == days && (days != null || draft.fromEpochMs == null),
                         onClick = {
                             dateDays = days
                             if (days == null) {
@@ -219,5 +227,5 @@ private val DATE_PRESETS = listOf(
     7 to "7 días",
     30 to "30 días",
     90 to "90 días",
-    null to "Todos",
+    null to "Por defecto",
 )

@@ -108,7 +108,7 @@ fun MunicipalInboxScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (state.filters.fromEpochMs == null && state.filters.toEpochMs == null) {
-                    Text("Últimos 30 días", style = EcoType.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Últimos 90 días", style = EcoType.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Row(
