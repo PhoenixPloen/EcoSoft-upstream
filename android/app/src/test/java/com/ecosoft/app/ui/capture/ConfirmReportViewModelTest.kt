@@ -239,6 +239,14 @@ class ConfirmReportViewModelTest {
     }
 
     @Test
+    fun `text assistant suggests a catalog category when the material is clear`() {
+        val classify = { text: String -> com.ecosoft.app.ui.common.categoryFromDescription(text, categories) }
+        assertEquals("papel", classify("Tengo una caja de cartón")?.slug)
+        assertEquals("peligrosos", classify("Encontré pilas usadas")?.slug)
+        assertNull(classify("Hay pilas y cartón"))
+    }
+
+    @Test
     fun `selecting a category without labels applies its default severity and persists`() {
         val drafts = FakeDrafts(draft())
         val vm = viewModel(labels = FakeLabeler(emptyList()), drafts = drafts)

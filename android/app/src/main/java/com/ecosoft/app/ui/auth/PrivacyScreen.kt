@@ -53,7 +53,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
             )
             PrivacySection(
                 "Asistente de residuos",
-                "La ayuda de texto funciona con el catálogo del dispositivo. Si activas Gemini para clasificar un residuo, se envía a Google la descripción que escribes en el asistente. La app conserva la foto y la ubicación en el flujo de reporte. Evita incluir datos personales en la descripción.",
+                "El asistente consulta el catálogo en el dispositivo y usa tu descripción para sugerir un tipo de residuo. La conversación se mantiene en el dispositivo.",
             )
             PrivacySection(
                 "Cuenta y derechos",

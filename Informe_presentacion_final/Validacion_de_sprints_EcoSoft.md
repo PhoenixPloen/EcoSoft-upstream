@@ -22,7 +22,7 @@ El backlog de LimpiaYa contiene 28 historias. Esta matriz conserva sus identific
 | 4 | HU16 | Historial propio y filtro de estado. Iniciar sesión con dos ciudadanos y comprobar aislamiento entre cuentas. |
 | 4 | HU17 | Detalle con ampliación de foto, tipo, severidad, puntaje, ubicación y línea de tiempo. La ficha visible a terceros identifica el origen como reporte ciudadano sin publicar la identidad. |
 | 5 | HU21 | Asistente de la ficha con prioridad, severidad, zona y recurrencia del caso. Comparar las respuestas con la ficha. |
-| 5 | HU22 | Asistente de captura con conversación en pantalla y sugerencias sobre tipo, severidad, foto y ubicación. La guía contextual funciona sin red. La consulta opcional a Gemini amplía las respuestas de captura y detalle cuando el usuario la habilita. |
+| 5 | HU22 | Asistente de captura con conversación en pantalla y sugerencias sobre tipo, severidad, foto y ubicación. La clasificación por texto usa el catálogo del dispositivo y la persona confirma la categoría. |
 | 6 | HU18 | Entrada por rol y bandeja municipal con filtros. Acceder como ciudadano y personal municipal, y comprobar permisos diferentes. |
 | 6 | HU19 | Cambios auditados de estado con validación de la transición y del estado previo. Recorrer Pendiente, En atención y Resuelto desde la bandeja. |
 | 6 | HU20 | Avisos en la bandeja de la app, vínculo al reporte y preferencia de avisos del dispositivo. La entrega push en un teléfono requiere FCM configurado. |
@@ -40,7 +40,7 @@ El backlog de LimpiaYa contiene 28 historias. Esta matriz conserva sus identific
 - Los ejemplos de Lima no generan notificaciones, reportes ni recompensas. La verificación que concede puntos queda a cargo del personal municipal.
 - Registra el paquete Android y la huella SHA-1 del APK del equipo en su proyecto de Google Cloud. Crea un cliente web en el mismo proyecto y configura su ID en GOOGLE_WEB_CLIENT_ID. Verifica que el acceso con una cuenta de prueba abra Inicio.
 - Para recuperación se requieren `RESEND_API_KEY` y `PASSWORD_RESET_FROM`. Para avisos del dispositivo se requiere la configuración de Firebase y la cuenta de servicio correspondiente. Mantener las claves del servidor fuera del APK.
-- Para habilitar Gemini se requieren `GEMINI_API_KEY` y `GEMINI_MODEL` en el servidor. Al activar Gemini para clasificar un residuo, el asistente envía la descripción escrita y propone una categoría del catálogo. Las fotos y las coordenadas quedan fuera de esa consulta. La clasificación manual y la guía local funcionan con el catálogo disponible en el dispositivo. [Referencia de la API de Gemini](https://ai.google.dev/api)
+- El asistente de la beta funciona en el dispositivo con el catálogo. EcoSoft admite personas desde los 14 años. La API de Gemini exige que las aplicaciones que la integran estén dirigidas a mayores de 18 años. [Condiciones de la API de Gemini](https://aistudio.google.com/docs/terms#age-requirements)
 - El backlog no incluye una historia para calcular rutas de recojo por calles. El informe EcoSoft-Grupo3 menciona la planificación de mejores rutas como beneficio del mapa y la priorización. La entrega conserva la bandeja de reportes priorizados y la consulta de la ubicación de cada reporte.
 
 ## Recorrido de prueba en el emulador
@@ -59,7 +59,7 @@ El backlog de LimpiaYa contiene 28 historias. Esta matriz conserva sus identific
 - La API local aceptó un código de recuperación de prueba una sola vez, revocó el token de renovación previo y aceptó la nueva contraseña. El envío de correo requiere un remitente configurado.
 - En el emulador se abrió el formulario en modo oscuro y se comprobaron las tres reglas de contraseña en filas independientes. Se inició sesión con una cuenta de prueba y se comprobó que el encabezado, los colores de la leyenda y los filtros del mapa estuvieran visibles.
 - Con el APK final se inició sesión en Android 17 con una cuenta creada únicamente en la API local. El flujo abrió la cámara, detectó la ubicación, conservó el pin corregido y mostró la guía de severidad. El envío terminó en “¡Reporte recibido!” y la consulta del historial en la API local confirmó la categoría, el estado y las coordenadas corregidas.
-- Para publicar, aplicar las migraciones y ejecutar `npm run db:recompute` de forma controlada para recalcular los reportes activos con los pesos nuevos. Configurar OAuth, Resend, FCM y Gemini, y probarlos con cuentas de prueba.
+- Para publicar, aplicar las migraciones y ejecutar `npm run db:recompute` de forma controlada para recalcular los reportes activos con los pesos nuevos. Configurar OAuth, Resend y FCM, y probarlos con cuentas de prueba.
 
 ## Revisión del mapa y de Bonificaciones
 

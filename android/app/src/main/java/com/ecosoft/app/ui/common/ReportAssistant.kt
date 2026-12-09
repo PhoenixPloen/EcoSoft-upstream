@@ -1,34 +1,21 @@
 package com.ecosoft.app.ui.common
 
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.ViewModel
-import com.ecosoft.app.core.network.ReportApi
-import com.ecosoft.app.core.network.ReportAssistantRequest
-import com.ecosoft.app.core.network.ReportAssistantResponse
 import com.ecosoft.app.core.designsystem.component.EcoTextAction
 import com.ecosoft.app.core.designsystem.component.EcoTextField
 import com.ecosoft.app.core.designsystem.theme.EcoSpacing
@@ -37,21 +24,8 @@ import com.ecosoft.app.domain.model.ReportDetail
 import com.ecosoft.app.domain.model.ReportCategory
 import com.ecosoft.app.domain.model.DetectedLabel
 import com.ecosoft.app.data.vision.LabelCategoryMapper
-import dagger.hilt.android.lifecycle.HiltViewModel
-import java.io.IOException
 import java.text.Normalizer
 import java.util.Locale
-import javax.inject.Inject
-import kotlinx.coroutines.launch
-
-@HiltViewModel
-internal class ReportAssistantViewModel @Inject constructor(private val api: ReportApi) : ViewModel() {
-    suspend fun expand(topic: String, guidance: String, question: String?): ReportAssistantResponse? = try {
-        api.askAssistant(ReportAssistantRequest(topic, guidance, question)).body()
-    } catch (_: IOException) {
-        null
-    }
-}
 
 private fun normalize(question: String): String =
     Normalizer.normalize(question.lowercase(Locale.ROOT), Normalizer.Form.NFD)
@@ -112,54 +86,27 @@ internal fun ReportAssistant(
     category: String? = null,
     categories: List<ReportCategory> = emptyList(),
     onChooseCategory: ((ReportCategory) -> Unit)? = null,
-    viewModel: ReportAssistantViewModel = hiltViewModel(),
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     var question by rememberSaveable { mutableStateOf("") }
     var conversation by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    var onlineAssistance by rememberSaveable { mutableStateOf(false) }
     var suggestedSlug by rememberSaveable { mutableStateOf<String?>(null) }
-    var waiting by remember { mutableStateOf(false) }
-    val context = LocalContext.current
     val scroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
-    val network = context.getSystemService(ConnectivityManager::class.java)
-    val online = network?.getNetworkCapabilities(network.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
 
     fun ask(text: String) {
         val trimmed = text.trim()
-        if (trimmed.isEmpty() || waiting) return
+        if (trimmed.isEmpty()) return
         val recognizedTopic = assistantTopic(trimmed, detail)
-        val classifying = categories.isNotEmpty() && recognizedTopic in setOf(null, "category")
-        val localCategory = if (classifying) categoryFromDescription(trimmed, categories) else null
-        suggestedSlug = localCategory?.slug
+        val localCategory = categoryFromDescription(trimmed, categories)
+        val classifying = categories.isNotEmpty() && (recognizedTopic == null || recognizedTopic == "category" ||
+            (recognizedTopic == "photo" && localCategory != null))
+        suggestedSlug = localCategory?.slug?.takeIf { classifying }
         val reply = if (classifying) {
             localCategory?.let { "Por el material que describes, prueba con ${it.name}." }
                 ?: "Describe el objeto y el material que predomina. Por ejemplo: «Hay una caja de cartón»."
         } else reportAssistantReply(trimmed, detail, category)
         conversation = ArrayList(conversation.takeLast(18) + listOf(trimmed, reply))
         question = ""
-        val topic = if (classifying) "category" else recognizedTopic
-        if (online && onlineAssistance && topic != null) {
-            waiting = true
-            scope.launch {
-                try {
-                    val expanded = viewModel.expand(topic, reply, trimmed.takeIf { classifying })
-                    if (expanded?.answer != null && onlineAssistance) {
-                        if (classifying) {
-                            suggestedSlug = expanded.categorySlug?.takeIf { slug -> categories.any { it.slug == slug } }
-                            conversation = ArrayList(conversation.dropLast(1) + "Gemini · ${expanded.answer}")
-                        } else {
-                            conversation = ArrayList(conversation.dropLast(1) + "$reply\n\nGemini · ${expanded.answer}")
-                        }
-                    } else if (classifying && onlineAssistance) {
-                        conversation = ArrayList(conversation.dropLast(1) + "$reply\n\nGemini no está disponible en este momento.")
-                    }
-                } finally {
-                    waiting = false
-                }
-            }
-        }
     }
 
     EcoTextAction(if (detail == null) "Ayuda para completar el reporte" else "¿Por qué esta prioridad?", {
@@ -173,15 +120,6 @@ internal fun ReportAssistant(
         title = { Text("Asistente de EcoSoft") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(EcoSpacing.sm)) {
-                if (!online) Text("Sin internet. La guía local sigue disponible.", style = EcoType.caption)
-                if (online) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = onlineAssistance, onCheckedChange = { onlineAssistance = it })
-                    Text(
-                        if (categories.isEmpty()) "Pedir a Gemini una explicación adicional"
-                        else "Consultar a Gemini con el texto que escribas. Evita datos personales.",
-                        style = EcoType.caption,
-                    )
-                }
                 val prompts = if (detail == null) listOf("¿Qué tipo de residuo elijo?", "¿Qué severidad elijo?")
                     else listOf("¿Qué zona influyó?", "¿Hay reportes cercanos?")
                 prompts.forEach { prompt -> EcoTextAction(prompt, { ask(prompt) }) }
@@ -198,17 +136,16 @@ internal fun ReportAssistant(
                     EcoTextAction("Usar ${suggestedCategory.name}", {
                         onChooseCategory(suggestedCategory)
                         open = false
-                    }, enabled = !waiting)
+                    })
                 }
                 EcoTextField(
                     question, { question = it.take(200) },
                     if (categories.isEmpty()) "Escribe tu pregunta" else "Describe el residuo o haz una pregunta",
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (waiting) Text("Consultando a Gemini…", style = EcoType.caption)
             }
         },
-        confirmButton = { EcoTextAction("Preguntar", { ask(question) }, enabled = question.isNotBlank() && !waiting) },
+        confirmButton = { EcoTextAction("Preguntar", { ask(question) }, enabled = question.isNotBlank()) },
         dismissButton = { EcoTextAction("Cerrar", { open = false }) },
     )
 }
