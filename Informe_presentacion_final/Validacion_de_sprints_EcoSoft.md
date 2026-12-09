@@ -41,7 +41,7 @@ El backlog de LimpiaYa contiene 28 historias. Esta matriz conserva sus identific
 - Registra el paquete Android y la huella SHA-1 del APK del equipo en su proyecto de Google Cloud. Crea un cliente web en el mismo proyecto y configura su ID en GOOGLE_WEB_CLIENT_ID. Verifica que el acceso con una cuenta de prueba abra Inicio.
 - Para recuperación se requieren `RESEND_API_KEY` y `PASSWORD_RESET_FROM`. Para avisos del dispositivo se requiere la configuración de Firebase y la cuenta de servicio correspondiente. Mantener las claves del servidor fuera del APK.
 - Para las explicaciones de Gemini se requieren `GEMINI_API_KEY` y `GEMINI_MODEL` en el servidor. Android envía el tema reconocido y la guía predefinida si el usuario habilita la opción. El texto libre, las fotos y las coordenadas se quedan en el dispositivo. [Referencia de la API de Gemini](https://ai.google.dev/api)
-- El cálculo de una ruta municipal óptima pertenece a una ampliación comentada durante la revisión. Se puede gestionar la atención desde la bandeja de la entidad.
+- El backlog no incluye una historia para calcular rutas de recojo por calles. El informe EcoSoft-Grupo3 menciona la planificación de mejores rutas como beneficio del mapa y la priorización. La entrega conserva la bandeja de reportes priorizados y la consulta de la ubicación de cada reporte.
 
 ## Recorrido de prueba en el emulador
 
@@ -63,7 +63,8 @@ El backlog de LimpiaYa contiene 28 historias. Esta matriz conserva sus identific
 
 ## Revisión del mapa y de Bonificaciones
 
-- El mapa abre en **Reportes** y mantiene **Ejemplos** como una selección explícita, con tres fichas ilustradas y el detalle que se usa en los reportes reales. Cada modo mantiene su propia selección de prioridad. En **Reportes**, elegir **Todas** quita el filtro de prioridad del área visible. Los filtros de estado, fecha y zona se revisan desde **Más filtros**.
+- El mapa ciudadano reúne los reportes reales y tres puntos de demostración de Lima bajo los mismos controles de prioridad, estado y fecha. Los puntos de demostración se dibujan en el dispositivo y no forman parte de la bandeja operativa de la municipalidad. Elegir **Todas** quita el filtro de prioridad.
 - La leyenda usa chips redondos, un borde para la selección activa y texto junto a cada color. **Más filtros** usa el mismo estilo para combinar prioridad, estado, fecha y zona.
 - **Mis bonificaciones** muestra el saldo y su progreso en una tarjeta principal. El catálogo muestra las recompensas publicadas, **Mis canjes** sigue las solicitudes, y **Acreditados** muestra los reportes que ya sumaron ecopuntos.
 - La API permite a una sesión municipal acceder a su bandeja y canjes. Una sesión ciudadana recibe HTTP 403 al solicitar esos recursos. El responsable del despliegue provisiona las cuentas municipales.
+- **Inicio municipal** vuelve a consultar la bandeja al regresar del detalle y conserva los filtros. **Iniciar atención** guarda el cambio con un toque. **Finalizar reporte** solicita una nota sobre el resultado o la incidencia encontrada. El detalle muestra los puntos aportados por factor y fija el mapa dentro de la tarjeta de ubicación.

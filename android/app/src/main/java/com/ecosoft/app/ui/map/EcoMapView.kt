@@ -2,7 +2,7 @@ package com.ecosoft.app.ui.map
 
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.ColorMatrix
-import android.view.MotionEvent
+import android.view.ViewOutlineProvider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -59,6 +59,8 @@ fun EcoMapView(
             setTilesScaledToDpi(true)
             setMultiTouchControls(interactive)
             setBuiltInZoomControls(false)
+            outlineProvider = ViewOutlineProvider.BOUNDS
+            clipToOutline = true
             setUseDataConnection(true)
             setHorizontalMapRepetitionEnabled(false)
             setVerticalMapRepetitionEnabled(false)
@@ -66,9 +68,7 @@ fun EcoMapView(
             maxZoomLevel = MAX_MAP_ZOOM.toDouble()
             // Static maps must not steal the parent's scroll gestures.
             if (!interactive) {
-                setOnTouchListener { _, event ->
-                    event.actionMasked == MotionEvent.ACTION_UP
-                }
+                setOnTouchListener { _, _ -> true }
             }
             controller.setZoom(initialViewport.zoom.toDouble())
             runCatching {

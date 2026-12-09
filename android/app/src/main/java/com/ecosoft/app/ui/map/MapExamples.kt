@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,6 +26,7 @@ import com.ecosoft.app.R
 import com.ecosoft.app.core.designsystem.component.EcoPrimaryButton
 import com.ecosoft.app.core.designsystem.component.EcoTopBar
 import com.ecosoft.app.core.designsystem.component.PriorityChip
+import com.ecosoft.app.core.designsystem.component.StatusChip
 import com.ecosoft.app.core.designsystem.icon.EcoIcons
 import com.ecosoft.app.core.designsystem.theme.EcoShape
 import com.ecosoft.app.core.designsystem.theme.EcoSpacing
@@ -39,7 +39,9 @@ import com.ecosoft.app.domain.model.ReportStatus
 import com.ecosoft.app.domain.model.Severity
 import com.ecosoft.app.domain.model.StatusEvent
 import com.ecosoft.app.domain.model.StreamInfo
+import com.ecosoft.app.domain.repository.MapReportFilters
 import com.ecosoft.app.ui.reports.DetailContent
+import java.util.concurrent.TimeUnit
 
 internal data class MapExample(
     val number: Int,
@@ -56,22 +58,27 @@ internal data class MapExample(
     val note: String,
     val reason: String,
 ) {
-    val title get() = "Ejemplo $number"
+    private val capturedAt = System.currentTimeMillis() - TimeUnit.HOURS.toMillis(number.toLong() + 1)
+
+    fun matches(priorities: Set<Priority>, filters: MapReportFilters): Boolean =
+        (priorities.isEmpty() || priority in priorities) &&
+            (filters.status == null || status == filters.status) &&
+            filters.zoneId == null &&
+            (filters.days == null || capturedAt >= System.currentTimeMillis() - TimeUnit.DAYS.toMillis(filters.days))
 
     fun toDetail(): ReportDetail {
-        val sampleTime = 1_791_908_000_000L
-        val history = listOf(StatusEvent(ReportStatus.PENDING, null, null, sampleTime)) +
+        val history = listOf(StatusEvent(ReportStatus.PENDING, null, null, capturedAt)) +
             if (status != ReportStatus.PENDING) {
-                listOf(StatusEvent(status, ReportStatus.PENDING, "Registro simulado", sampleTime + 3_600_000L))
+                listOf(StatusEvent(status, ReportStatus.PENDING, "Se programó la revisión del punto.", capturedAt + 3_600_000L))
             } else emptyList()
         return ReportDetail(
             id = "example-$number",
             category = category,
             imageUrl = null,
             thumbUrl = null,
-            location = GeoPoint(latitude, longitude, null, sampleTime),
-            capturedAtEpochMs = sampleTime,
-            createdAtEpochMs = sampleTime,
+            location = GeoPoint(latitude, longitude, null, capturedAt),
+            capturedAtEpochMs = capturedAt,
+            createdAtEpochMs = capturedAt,
             severity = severity,
             status = status,
             priority = priority,
@@ -88,18 +95,18 @@ internal data class MapExample(
 
 private val recoverable = StreamInfo("aprovechable", "Aprovechables", "Verde", "verde")
 internal val mapExamples = listOf(
-    MapExample(1, "Bolsas que bloquean la vereda", "Lima · ubicación ilustrativa", -12.0498, -77.0902,
+    MapExample(1, "Bolsas que bloquean la vereda", "Lima", -12.0498, -77.0902,
         R.drawable.map_example_high,
         CategoryRef(11, "mixtos", "Residuos mixtos", "waste",
             StreamInfo("no_aprovechable", "No aprovechables", "Negro", "negro")),
         Priority.HIGH, Severity.HIGH, 82.0, ReportStatus.PENDING,
         "Varias bolsas rotas ocupan gran parte de la vereda.", "Severidad alta, cercanía a una zona sensible y acumulaciones repetidas en el sector."),
-    MapExample(2, "Botellas y envoltorios junto a un muro", "Lima · ubicación ilustrativa", -12.0554, -77.0814,
+    MapExample(2, "Botellas y envoltorios junto a un muro", "Lima", -12.0554, -77.0814,
         R.drawable.map_example_medium,
         CategoryRef(8, "plasticos", "Plásticos y envases", "recycle", recoverable),
         Priority.MEDIUM, Severity.MEDIUM, 44.0, ReportStatus.IN_ATTENTION,
         "Se ven botellas y envoltorios. La vereda todavía se puede usar.", "La acumulación es moderada y está cerca de una zona de tránsito vecinal."),
-    MapExample(3, "Cartones apilados al borde de la vereda", "Lima · ubicación ilustrativa", -12.0588, -77.0929,
+    MapExample(3, "Cartones apilados al borde de la vereda", "Lima", -12.0588, -77.0929,
         R.drawable.map_example_low,
         CategoryRef(12, "papel", "Papel y cartón", "paper", recoverable),
         Priority.LOW, Severity.LOW, 6.0, ReportStatus.PENDING,
@@ -120,9 +127,9 @@ internal fun MapExamplePreview(example: MapExample, onDismiss: () -> Unit, onDet
                 modifier = Modifier.fillMaxWidth().aspectRatio(2f).clip(EcoShape.lg),
                 contentScale = ContentScale.Crop,
             )
-            Text(example.title, style = EcoType.labelLg, color = MaterialTheme.colorScheme.primary)
             Text(example.name, style = EcoType.headlineMd)
             PriorityChip(example.priority)
+            StatusChip(example.status)
             EcoPrimaryButton("Ver más detalles", onDetails, fullWidth = true)
         }
     }
@@ -133,7 +140,7 @@ internal fun MapExampleDetail(example: MapExample, onDismiss: () -> Unit, onMap:
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                EcoTopBar(example.title, navigationIcon = EcoIcons.Back, onNavigationClick = onDismiss)
+                EcoTopBar("Detalle del reporte", navigationIcon = EcoIcons.Back, onNavigationClick = onDismiss)
                 DetailContent(
                     detail = example.toDetail(),
                     priorityReason = example.reason,

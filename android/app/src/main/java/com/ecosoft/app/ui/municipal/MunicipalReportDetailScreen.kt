@@ -22,7 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,10 +35,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -84,6 +85,8 @@ fun MunicipalReportDetailScreen(
     val rewardsState by rewards.state.collectAsStateWithLifecycle()
     var verifyReward by remember { mutableStateOf(false) }
     var pendingAction by remember { mutableStateOf<StatusAction?>(null) }
+    val status = state.detail?.status
+    LaunchedEffect(status) { pendingAction = null }
 
     Column(
         modifier = Modifier
@@ -108,7 +111,7 @@ fun MunicipalReportDetailScreen(
             )
             state.detail != null -> {
                 val detail = state.detail!!
-                Box(modifier = Modifier.weight(1f)) {
+                Box(modifier = Modifier.weight(1f).clipToBounds()) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -227,7 +230,14 @@ fun MunicipalReportDetailScreen(
                 ActionBar(
                     status = detail.status,
                     inProgress = state.actionInProgress,
-                    onAction = { pendingAction = it },
+                    onAction = { action ->
+                        if (action.requiresNote) {
+                            viewModel.consumeMessage()
+                            pendingAction = action
+                        } else {
+                            viewModel.changeStatus(action.target, null)
+                        }
+                    },
                 )
             }
         }
@@ -236,20 +246,17 @@ fun MunicipalReportDetailScreen(
     pendingAction?.let { action ->
         StatusDialog(
             action = action,
-            detail = state.detail,
             inProgress = state.actionInProgress,
+            message = state.message,
             onDismiss = { pendingAction = null },
-            onConfirm = { note ->
-                pendingAction = null
-                viewModel.changeStatus(action.target, note)
-            },
+            onConfirm = { note -> viewModel.changeStatus(action.target, note) },
         )
     }
     if (verifyReward) {
         AlertDialog(
             onDismissRequest = { verifyReward = false },
             title = { Text("Acreditar ecopuntos") },
-            text = { Text("Confirma que el reporte fue verificado y que no duplica un incidente ya acreditado.") },
+            text = { Text("Revisa que la foto corresponda al residuo reportado y que el incidente se acredite una sola vez.") },
             confirmButton = {
                 TextButton(onClick = {
                     verifyReward = false
@@ -270,6 +277,7 @@ private fun DetailHero(detail: ReportDetail) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(200.dp)
+                .clip(EcoShape.lg)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh, EcoShape.lg),
         )
         Text(
@@ -316,8 +324,7 @@ private fun ScoreCard(detail: ReportDetail) {
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = detail.breakdown?.let { "Configuración v${it.configVersion}" }
-                        ?: "Calculada por el servidor",
+                    text = "Puntaje sobre 100",
                     style = EcoType.caption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -343,7 +350,7 @@ private fun ScoreCard(detail: ReportDetail) {
                     )
                     Spacer(Modifier.width(EcoSpacing.sm))
                     Text(
-                        text = "Score ajustado de ${breakdown.scoreBeforeFloor.roundToInt()} a 40: residuo peligroso",
+                        text = "Se aplicó la prioridad mínima para residuos peligrosos. El puntaje pasó de ${breakdown.scoreBeforeFloor.roundToInt()} a ${breakdown.total.roundToInt()}.",
                         style = EcoType.bodySm,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                     )
@@ -356,65 +363,61 @@ private fun ScoreCard(detail: ReportDetail) {
 @Composable
 private fun BreakdownCard(breakdown: PriorityBreakdown) {
     EcoCard(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "Cómo se calcula",
-            style = EcoType.labelLg,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        BreakdownRow(
-            label = "Tipo de residuo",
-            value = breakdown.typeValue.roundToInt(),
-            weight = breakdown.typeWeight,
-        )
-        BreakdownRow(
-            label = "Severidad",
-            value = breakdown.severityScore.roundToInt(),
-            weight = breakdown.severityWeight,
-        )
-        BreakdownRow(
-            label = "Proximidad",
-            value = breakdown.proximityScore.roundToInt(),
-            weight = breakdown.proximityWeight,
-        )
-        BreakdownRow(
-            label = "Recurrencia",
-            value = breakdown.frequencyScore.roundToInt(),
-            weight = breakdown.frequencyWeight,
-        )
-        Text(
-            text = "Pesos: tipo ${(breakdown.typeWeight * 100).roundToInt()}% · " +
-                "severidad ${(breakdown.severityWeight * 100).roundToInt()}% · " +
-                "proximidad ${(breakdown.proximityWeight * 100).roundToInt()}% · " +
-                "recurrencia ${(breakdown.frequencyWeight * 100).roundToInt()}%",
-            style = EcoType.caption,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(EcoSpacing.sm)) {
+            Text("Cómo se calcula la prioridad", style = EcoType.titleMd)
+            Text(
+                "El puntaje suma lo que aporta cada factor.",
+                style = EcoType.bodySm,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            BreakdownRow("Severidad", "Qué tan grave es la acumulación reportada.",
+                breakdown.severityScore, breakdown.severityWeight)
+            HorizontalDivider()
+            BreakdownRow("Cercanía a una zona sensible",
+                breakdown.proximityZoneName?.let { "Zona considerada: $it." }
+                    ?: "Evalúa la cercanía a lugares como colegios o centros de salud.",
+                breakdown.proximityScore, breakdown.proximityWeight)
+            HorizontalDivider()
+            BreakdownRow("Reportes cercanos",
+                "Evalúa cuántos reportes activos se agrupan en el mismo punto.",
+                breakdown.frequencyScore, breakdown.frequencyWeight)
+            if (breakdown.typeWeight > 0.0) {
+                HorizontalDivider()
+                BreakdownRow("Tipo de residuo", "Considera el peso asignado a esta categoría.",
+                    breakdown.typeValue, breakdown.typeWeight)
+            } else {
+                Text(
+                    "El tipo de residuo se usa para clasificar el reporte y tiene un peso de 0 % en este cálculo.",
+                    style = EcoType.bodySm,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun BreakdownRow(label: String, value: Int, weight: Double) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+private fun BreakdownRow(label: String, description: String, value: Double, weight: Double) {
+    val points = String.format(Locale.getDefault(), "%.1f", value * weight)
+    val maximum = (weight * 100).roundToInt()
+    Column(verticalArrangement = Arrangement.spacedBy(EcoSpacing.xs)) {
         Row {
             Text(
                 text = label,
-                style = EcoType.bodySm,
+                style = EcoType.labelLg,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = "$value / 100",
-                style = EcoType.bodySm,
+                text = "$points de $maximum pts",
+                style = EcoType.labelLg,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        LinearProgressIndicator(
-            progress = { (value / 100f).coerceIn(0f, 1f) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        Text(
+            text = description,
+            style = EcoType.bodySm,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -440,6 +443,7 @@ private fun LocationSection(detail: ReportDetail) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(170.dp)
+                .clip(EcoShape.lg)
                 .semantics {
                     contentDescription = "Ubicación aproximada del reporte de ${detail.category.name}"
                 },
@@ -486,10 +490,7 @@ private fun TimelineSection(detail: ReportDetail) {
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = buildString {
-                            append(formatDate(event.createdAtEpochMs))
-                            event.changedBy?.let { append(" · $it") }
-                        },
+                        text = formatDate(event.createdAtEpochMs),
                         style = EcoType.caption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -498,8 +499,6 @@ private fun TimelineSection(detail: ReportDetail) {
                             text = note,
                             style = EcoType.bodySm,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -551,14 +550,14 @@ private fun ActionBar(
 @Composable
 private fun StatusDialog(
     action: StatusAction,
-    detail: ReportDetail?,
     inProgress: Boolean,
+    message: String?,
     onDismiss: () -> Unit,
     onConfirm: (String?) -> Unit,
 ) {
-    var note by remember { mutableStateOf("") }
+    var note by remember(action) { mutableStateOf("") }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!inProgress) onDismiss() },
         shape = EcoShape.xl,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
@@ -573,16 +572,16 @@ private fun StatusDialog(
                 Text(
                     text = when (action.target) {
                         ReportStatus.RESOLVED ->
-                            "¿Confirmas que el punto fue atendido? El ciudadano recibirá una notificación."
-                        ReportStatus.PENDING -> "El reporte volverá a la bandeja como pendiente."
-                        ReportStatus.IN_ATTENTION -> "El reporte volverá a estar en atención."
+                            "Registra el resultado de la atención o la incidencia encontrada."
+                        ReportStatus.PENDING -> "Explica por qué el reporte vuelve a revisión."
+                        ReportStatus.IN_ATTENTION -> "Explica por qué el reporte necesita atención de nuevo."
                     },
                     style = EcoType.bodyMd,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                detail?.let {
+                if (action.target == ReportStatus.RESOLVED) {
                     Text(
-                        text = "${it.category.name} · ${it.status.label} → ${action.target.label}",
+                        text = "Ejemplo: Se retiraron tres bolsas y la vereda quedó libre.",
                         style = EcoType.bodySm,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -590,9 +589,12 @@ private fun StatusDialog(
                 EcoTextField(
                     value = note,
                     onValueChange = { if (it.length <= 280) note = it },
-                    label = if (action.requiresNote) "Nota (obligatoria)" else "Nota (opcional)",
-                    modifier = Modifier.fillMaxWidth(),
+                    label = "Nota obligatoria",
+                    enabled = !inProgress,
+                    singleLine = false,
+                    minLines = 2,
                 )
+                message?.let { Text(it, style = EcoType.bodySm, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {

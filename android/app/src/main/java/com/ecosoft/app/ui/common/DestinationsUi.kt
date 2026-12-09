@@ -12,7 +12,7 @@ val CitizenDestinations = listOf(
 )
 
 val MunicipalDestinations = listOf(
-    EcoBottomDestination(Destinations.MUNICIPAL_INBOX, "Bandeja", EcoIcons.Pending),
+    EcoBottomDestination(Destinations.MUNICIPAL_INBOX, "Inicio", EcoIcons.Home),
     EcoBottomDestination(Destinations.MUNICIPAL_MAP, "Mapa", EcoIcons.Map),
     EcoBottomDestination(Destinations.MUNICIPAL_PROFILE, "Perfil", EcoIcons.Person),
 )

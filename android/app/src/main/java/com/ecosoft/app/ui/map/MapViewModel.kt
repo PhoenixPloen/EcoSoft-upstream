@@ -189,23 +189,8 @@ class MapViewModel @Inject constructor(
         }
     }
 
-    fun showExampleArea() {
+    fun focusReportLocation(latitude: Double, longitude: Double) {
         explicitFocus = true
-        _state.update {
-            it.copy(focus = MapFocus(BuildConfig.DEFAULT_MAP_LAT, BuildConfig.DEFAULT_MAP_LNG, 14f))
-        }
-    }
-
-    fun restoreReportsArea() {
-        val view = viewportFlow.value
-        _state.update { it.copy(focus = MapFocus(
-            (view.north + view.south) / 2,
-            (view.east + view.west) / 2,
-            view.zoom,
-        )) }
-    }
-
-    fun focusExample(latitude: Double, longitude: Double) {
         _state.update { it.copy(focus = MapFocus(latitude, longitude, 14f)) }
     }
 

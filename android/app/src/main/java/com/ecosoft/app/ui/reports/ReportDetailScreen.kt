@@ -209,7 +209,6 @@ internal fun DetailContent(
                 style = EcoType.bodySm,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(if (exampleArea == null) "Reporte ciudadano" else "Reporte de ejemplo", style = EcoType.bodySm)
             Row(horizontalArrangement = Arrangement.spacedBy(EcoSpacing.xs)) {
                 PriorityChip(detail.priority)
                 StatusChip(detail.status)
