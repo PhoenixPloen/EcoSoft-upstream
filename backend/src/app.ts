@@ -38,6 +38,7 @@ import {
 import type { NotificationsRepository } from './modules/notifications/notifications.repository.js';
 import { createRewardsRouter } from './modules/rewards/rewards.routes.js';
 import { createAssistantRouter } from './modules/reports/assistant.routes.js';
+import { createCatalogService } from './modules/catalog/catalog.service.js';
 import { checkPgStorage, createPgUploadRouter } from './modules/reports/postgres-storage.js';
 
 export interface AuthDependencies {
@@ -271,7 +272,14 @@ export function createApp(deps: AppDependencies = {}): Express {
   };
   app.use('/v1', deps.notifications?.router ?? createNotificationsRouter(notifications));
   app.use('/v1', createRewardsRouter({ users, jwtSecret: config.jwtSecret }));
-  app.use('/v1', createAssistantRouter({ users, jwtSecret: config.jwtSecret }, logger));
+  app.use(
+    '/v1',
+    createAssistantRouter(
+      { users, jwtSecret: config.jwtSecret },
+      logger,
+      deps.reports?.catalog ?? createCatalogService(config.priority),
+    ),
+  );
 
   if (deps.extraRoutes !== undefined) {
     app.use(deps.extraRoutes);

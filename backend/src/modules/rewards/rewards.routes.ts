@@ -38,6 +38,20 @@ registry.registerPath({
   },
 });
 registry.registerPath({
+  method: 'get',
+  path: '/v1/municipal/rewards/reports/{id}/verify',
+  tags: ['rewards'],
+  security: rewardsSecurity,
+  summary: 'Read the recorded eco-points validation for a report',
+  request: { params: rewardId },
+  responses: {
+    200: {
+      description: 'Current validation state.',
+      content: { 'application/json': { schema: z.object({ verified: z.boolean() }) } },
+    },
+  },
+});
+registry.registerPath({
   method: 'post',
   path: '/v1/municipal/rewards/reports/{id}/verify',
   tags: ['rewards'],
@@ -181,6 +195,23 @@ export function createRewardsRouter(deps: RequireAuthDeps): Router {
     });
     res.status(201).json({ id });
   });
+
+  router.get(
+    '/municipal/rewards/reports/:id/verify',
+    municipal,
+    async (req: Request, res: Response) => {
+      const reportId = parseRequest(uuid, req.params['id']);
+      const record = await query<{ verified: boolean }>(
+        `SELECT EXISTS (
+        SELECT 1 FROM reward_verifications WHERE report_id = $1
+      ) AS verified FROM reports WHERE id = $1`,
+        [reportId],
+      );
+      const status = record.rows[0];
+      if (!status) throw new AppError('NOT_FOUND', 'Report not found.');
+      res.json(status);
+    },
+  );
 
   router.post(
     '/municipal/rewards/reports/:id/verify',

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -18,12 +19,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -86,7 +91,9 @@ fun MunicipalReportDetailScreen(
     var verifyReward by remember { mutableStateOf(false) }
     var pendingAction by remember { mutableStateOf<StatusAction?>(null) }
     val status = state.detail?.status
+    val reportId = state.detail?.id
     LaunchedEffect(status) { pendingAction = null }
+    LaunchedEffect(reportId) { reportId?.let(rewards::loadVerification) }
 
     Column(
         modifier = Modifier
@@ -126,16 +133,32 @@ fun MunicipalReportDetailScreen(
                             StatusChip(detail.status)
                         }
                         ScoreCard(detail)
-                        if (detail.status != ReportStatus.PENDING) {
+                        if (rewardsState.verified == true) {
+                            EcoCard(Modifier.fillMaxWidth()) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    androidx.compose.material3.Icon(EcoIcons.CheckCircle, contentDescription = null)
+                                    Text("Ecopuntos acreditados", style = EcoType.labelLg)
+                                }
+                            }
+                        } else if (rewardsState.verified == false && detail.status != ReportStatus.PENDING) {
                             EcoSecondaryButton(
-                                text = if (rewardsState.verified) "Reporte validado para ecopuntos" else "Validar para ecopuntos",
+                                text = "Validar para ecopuntos",
                                 onClick = { verifyReward = true },
-                                enabled = !rewardsState.verified,
                                 loading = rewardsState.working,
                                 fullWidth = true,
                             )
-                            rewardsState.message?.let { Text(it, style = EcoType.bodySm) }
+                        } else if (rewardsState.verified == null && rewardsState.message != null) {
+                            EcoSecondaryButton(
+                                text = "Consultar ecopuntos",
+                                onClick = { rewards.loadVerification(detail.id) },
+                                loading = rewardsState.working,
+                                fullWidth = true,
+                            )
                         }
+                        rewardsState.message?.let { Text(it, style = EcoType.bodySm) }
                         detail.breakdown?.let { breakdown ->
                             BreakdownCard(breakdown)
                         }
@@ -556,7 +579,11 @@ private fun StatusDialog(
     onDismiss: () -> Unit,
     onConfirm: (String?) -> Unit,
 ) {
-    var note by remember(action) { mutableStateOf("") }
+    var note by rememberSaveable(action.target.name) { mutableStateOf("") }
+    var reason by rememberSaveable(action.target.name) { mutableStateOf<String?>(null) }
+    val resolving = action.target == ReportStatus.RESOLVED
+    val customReason = "Otro motivo"
+    val reasonText = if (resolving && reason != customReason) reason else note.trim().takeIf { it.isNotEmpty() }
     AlertDialog(
         onDismissRequest = { if (!inProgress) onDismiss() },
         shape = EcoShape.xl,
@@ -569,39 +596,57 @@ private fun StatusDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(EcoSpacing.sm)) {
+            Column(
+                Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
+            ) {
                 Text(
                     text = when (action.target) {
                         ReportStatus.RESOLVED ->
-                            "Registra el resultado de la atención o la incidencia encontrada."
+                            "Selecciona el motivo del cierre."
                         ReportStatus.PENDING -> "Explica por qué el reporte vuelve a revisión."
                         ReportStatus.IN_ATTENTION -> "Explica por qué el reporte necesita atención de nuevo."
                     },
                     style = EcoType.bodyMd,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (action.target == ReportStatus.RESOLVED) {
-                    Text(
-                        text = "Ejemplo: Se retiraron tres bolsas y la vereda quedó libre.",
-                        style = EcoType.bodySm,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (resolving) {
+                    listOf(
+                        "Se recogieron los residuos",
+                        "El punto ya estaba limpio",
+                        "El reporte estaba duplicado",
+                        "El reporte no correspondía a residuos",
+                        customReason,
+                    ).forEach { option ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .selectable(option == reason, enabled = !inProgress, role = Role.RadioButton) { reason = option }
+                                .padding(vertical = EcoSpacing.xs),
+                            horizontalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = option == reason, onClick = null, enabled = !inProgress)
+                            Text(option, style = EcoType.bodyMd)
+                        }
+                    }
+                }
+                if (!resolving || reason == customReason) {
+                    EcoTextField(
+                        value = note,
+                        onValueChange = { if (it.length <= 280) note = it },
+                        label = "Describe el motivo",
+                        enabled = !inProgress,
+                        singleLine = false,
+                        minLines = 2,
                     )
                 }
-                EcoTextField(
-                    value = note,
-                    onValueChange = { if (it.length <= 280) note = it },
-                    label = "Nota obligatoria",
-                    enabled = !inProgress,
-                    singleLine = false,
-                    minLines = 2,
-                )
                 message?.let { Text(it, style = EcoType.bodySm, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(note.takeIf { it.isNotBlank() }) },
-                enabled = !inProgress && (!action.requiresNote || note.isNotBlank()),
+                onClick = { onConfirm(reasonText) },
+                enabled = !inProgress && (!action.requiresNote || reasonText != null),
             ) {
                 Text(text = if (inProgress) "Guardando…" else action.label)
             }

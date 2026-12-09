@@ -57,7 +57,7 @@ interface ReportApi {
 }
 
 @Serializable
-data class ReportAssistantRequest(val topic: String, val guidance: String)
+data class ReportAssistantRequest(val topic: String, val guidance: String, val question: String? = null)
 
 @Serializable
-data class ReportAssistantResponse(val answer: String? = null)
+data class ReportAssistantResponse(val answer: String? = null, val categorySlug: String? = null)

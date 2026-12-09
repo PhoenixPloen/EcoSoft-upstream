@@ -57,6 +57,44 @@ describe('contextual assistant', () => {
       vi.unstubAllEnvs();
     }
   });
+
+  it.each(['peligrosos', 'category-outside-catalog'])(
+    'only returns a classification from the active catalog (%s)',
+    async (categorySlug) => {
+      vi.stubEnv('GEMINI_API_KEY', 'test-key');
+      vi.stubEnv('GEMINI_MODEL', 'gemini-test');
+      const provider = vi.fn(async () =>
+        Response.json({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: JSON.stringify({ answer: 'Son pilas.', categorySlug }) }],
+              },
+            },
+          ],
+        }),
+      );
+      vi.stubGlobal('fetch', provider);
+      try {
+        const { app, citizenToken } = await buildReportsHarness();
+        const response = await request(app)
+          .post('/v1/reports/assistant')
+          .set('Authorization', `Bearer ${citizenToken}`)
+          .send({ topic: 'category', guidance: 'Consulta el catálogo.', question: 'Pilas usadas' })
+          .expect(200);
+        expect(provider).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({ body: expect.stringContaining('Pilas usadas') }),
+        );
+        expect(response.body).toEqual(
+          categorySlug === 'peligrosos' ? { answer: 'Son pilas.', categorySlug } : { answer: null },
+        );
+      } finally {
+        vi.unstubAllGlobals();
+        vi.unstubAllEnvs();
+      }
+    },
+  );
 });
 
 function validBody(): Record<string, unknown> {

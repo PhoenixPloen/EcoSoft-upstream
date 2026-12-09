@@ -28,11 +28,15 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import com.ecosoft.app.core.network.ReportApi
 import com.ecosoft.app.core.network.ReportAssistantRequest
+import com.ecosoft.app.core.network.ReportAssistantResponse
 import com.ecosoft.app.core.designsystem.component.EcoTextAction
 import com.ecosoft.app.core.designsystem.component.EcoTextField
 import com.ecosoft.app.core.designsystem.theme.EcoSpacing
 import com.ecosoft.app.core.designsystem.theme.EcoType
 import com.ecosoft.app.domain.model.ReportDetail
+import com.ecosoft.app.domain.model.ReportCategory
+import com.ecosoft.app.domain.model.DetectedLabel
+import com.ecosoft.app.data.vision.LabelCategoryMapper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import java.text.Normalizer
@@ -42,16 +46,19 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 internal class ReportAssistantViewModel @Inject constructor(private val api: ReportApi) : ViewModel() {
-    suspend fun expand(topic: String, guidance: String): String? = try {
-        api.askAssistant(ReportAssistantRequest(topic, guidance)).body()?.answer
+    suspend fun expand(topic: String, guidance: String, question: String?): ReportAssistantResponse? = try {
+        api.askAssistant(ReportAssistantRequest(topic, guidance, question)).body()
     } catch (_: IOException) {
         null
     }
 }
 
-private fun assistantTopic(question: String, detail: ReportDetail?): String? {
-    val key = Normalizer.normalize(question.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+private fun normalize(question: String): String =
+    Normalizer.normalize(question.lowercase(Locale.ROOT), Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"), "")
+
+private fun assistantTopic(question: String, detail: ReportDetail?): String? {
+    val key = normalize(question)
     return when {
         detail != null && ("prioridad" in key || "puntaje" in key) -> "priority"
         detail != null && ("zona" in key || "colegio" in key) -> "zone"
@@ -61,6 +68,15 @@ private fun assistantTopic(question: String, detail: ReportDetail?): String? {
         "foto" in key || "ubicacion" in key -> "photo"
         else -> null
     }
+}
+
+internal fun categoryFromDescription(description: String, categories: List<ReportCategory>): ReportCategory? {
+    val tokens = normalize(description).split(Regex("[^a-z0-9]+")).filter { it.isNotBlank() }
+    val generic = setOf("basura", "residuo", "residuos", "desecho", "desechos", "botella", "botellas", "bolsa",
+        "bolsas", "envase", "envases")
+    val labels = tokens.filterNot { it in generic }.distinct().map { DetectedLabel(it, 1f) }
+    val matches = LabelCategoryMapper().suggest(labels, categories)
+    return categories.firstOrNull { it.slug == matches.singleOrNull()?.categorySlug }
 }
 
 internal fun reportAssistantReply(question: String, detail: ReportDetail?, category: String?): String {
@@ -94,12 +110,15 @@ internal fun reportAssistantReply(question: String, detail: ReportDetail?, categ
 internal fun ReportAssistant(
     detail: ReportDetail? = null,
     category: String? = null,
+    categories: List<ReportCategory> = emptyList(),
+    onChooseCategory: ((ReportCategory) -> Unit)? = null,
     viewModel: ReportAssistantViewModel = hiltViewModel(),
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     var question by rememberSaveable { mutableStateOf("") }
     var conversation by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var onlineAssistance by rememberSaveable { mutableStateOf(false) }
+    var suggestedSlug by rememberSaveable { mutableStateOf<String?>(null) }
     var waiting by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scroll = rememberScrollState()
@@ -110,17 +129,31 @@ internal fun ReportAssistant(
     fun ask(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || waiting) return
-        val reply = reportAssistantReply(trimmed, detail, category)
+        val recognizedTopic = assistantTopic(trimmed, detail)
+        val classifying = categories.isNotEmpty() && recognizedTopic in setOf(null, "category")
+        val localCategory = if (classifying) categoryFromDescription(trimmed, categories) else null
+        suggestedSlug = localCategory?.slug
+        val reply = if (classifying) {
+            localCategory?.let { "Por el material que describes, prueba con ${it.name}." }
+                ?: "Describe el objeto y el material que predomina. Por ejemplo: «Hay una caja de cartón»."
+        } else reportAssistantReply(trimmed, detail, category)
         conversation = ArrayList(conversation.takeLast(18) + listOf(trimmed, reply))
         question = ""
-        val topic = assistantTopic(trimmed, detail)
+        val topic = if (classifying) "category" else recognizedTopic
         if (online && onlineAssistance && topic != null) {
             waiting = true
             scope.launch {
                 try {
-                    val expanded = viewModel.expand(topic, reply)
-                    if (expanded != null && onlineAssistance) {
-                        conversation = ArrayList(conversation.dropLast(1) + "$reply\n\nGemini · $expanded")
+                    val expanded = viewModel.expand(topic, reply, trimmed.takeIf { classifying })
+                    if (expanded?.answer != null && onlineAssistance) {
+                        if (classifying) {
+                            suggestedSlug = expanded.categorySlug?.takeIf { slug -> categories.any { it.slug == slug } }
+                            conversation = ArrayList(conversation.dropLast(1) + "Gemini · ${expanded.answer}")
+                        } else {
+                            conversation = ArrayList(conversation.dropLast(1) + "$reply\n\nGemini · ${expanded.answer}")
+                        }
+                    } else if (classifying && onlineAssistance) {
+                        conversation = ArrayList(conversation.dropLast(1) + "$reply\n\nGemini no está disponible en este momento.")
                     }
                 } finally {
                     waiting = false
@@ -143,7 +176,11 @@ internal fun ReportAssistant(
                 if (!online) Text("Sin internet. La guía local sigue disponible.", style = EcoType.caption)
                 if (online) Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = onlineAssistance, onCheckedChange = { onlineAssistance = it })
-                    Text("Pedir a Gemini una explicación adicional", style = EcoType.caption)
+                    Text(
+                        if (categories.isEmpty()) "Pedir a Gemini una explicación adicional"
+                        else "Consultar a Gemini con el texto que escribas. Evita datos personales.",
+                        style = EcoType.caption,
+                    )
                 }
                 val prompts = if (detail == null) listOf("¿Qué tipo de residuo elijo?", "¿Qué severidad elijo?")
                     else listOf("¿Qué zona influyó?", "¿Hay reportes cercanos?")
@@ -156,7 +193,18 @@ internal fun ReportAssistant(
                         Text(if (index % 2 == 0) "Tú · $message" else message, style = EcoType.bodyMd)
                     }
                 }
-                EcoTextField(question, { question = it.take(200) }, "Escribe tu pregunta", modifier = Modifier.fillMaxWidth())
+                val suggestedCategory = categories.firstOrNull { it.slug == suggestedSlug }
+                if (suggestedCategory != null && onChooseCategory != null) {
+                    EcoTextAction("Usar ${suggestedCategory.name}", {
+                        onChooseCategory(suggestedCategory)
+                        open = false
+                    }, enabled = !waiting)
+                }
+                EcoTextField(
+                    question, { question = it.take(200) },
+                    if (categories.isEmpty()) "Escribe tu pregunta" else "Describe el residuo o haz una pregunta",
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 if (waiting) Text("Consultando a Gemini…", style = EcoType.caption)
             }
         },

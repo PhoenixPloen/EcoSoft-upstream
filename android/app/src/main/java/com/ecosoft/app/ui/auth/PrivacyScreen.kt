@@ -52,6 +52,10 @@ fun PrivacyScreen(onBack: () -> Unit) {
                 "Las personas con una sesión iniciada pueden ver la foto y el punto del reporte. Las observaciones y el historial de cambios están disponibles para quien lo creó y para personal municipal autorizado. El nombre y el correo de la cuenta no se muestran en el mapa.",
             )
             PrivacySection(
+                "Asistente de residuos",
+                "La ayuda de texto funciona con el catálogo del dispositivo. Si activas Gemini para clasificar un residuo, se envía a Google la descripción que escribes en el asistente. La app conserva la foto y la ubicación en el flujo de reporte. Evita incluir datos personales en la descripción.",
+            )
+            PrivacySection(
                 "Cuenta y derechos",
                 "Desde Perfil puedes consultar tu cuenta y solicitar su eliminación. La aplicación trata datos para permitir el acceso, tramitar reportes y comunicar cambios de estado. La Ley N.° 29733 reconoce derechos de acceso, rectificación, cancelación y oposición.",
             )

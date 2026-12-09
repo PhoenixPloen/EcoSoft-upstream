@@ -239,10 +239,11 @@ class ConfirmReportViewModelTest {
     }
 
     @Test
-    fun `selecting a category applies its default severity and persists`() {
+    fun `selecting a category without labels applies its default severity and persists`() {
         val drafts = FakeDrafts(draft())
-        val vm = viewModel(drafts = drafts)
+        val vm = viewModel(labels = FakeLabeler(emptyList()), drafts = drafts)
         dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(vm.state.value.suggestions.isEmpty())
         vm.selectCategory(categories[1])
         dispatcher.scheduler.advanceUntilIdle()
         assertEquals(12, vm.state.value.draft?.categoryId)

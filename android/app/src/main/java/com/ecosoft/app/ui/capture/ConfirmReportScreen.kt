@@ -25,9 +25,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -83,6 +87,7 @@ import java.io.File
  * above scrolls. Errors stay inline or in the snackbar, never a dialog.
  */
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun ConfirmReportScreen(
     onBack: () -> Unit,
     onRetake: () -> Unit,
@@ -101,6 +106,7 @@ fun ConfirmReportScreen(
             PackageManager.PERMISSION_GRANTED
 
     var pickingLocation by rememberSaveable { mutableStateOf(false) }
+    var pickingCategory by rememberSaveable { mutableStateOf(false) }
     var locationPermissionRequested by rememberSaveable { mutableStateOf(false) }
     var locationPermissionDenied by rememberSaveable { mutableStateOf(false) }
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -164,6 +170,40 @@ fun ConfirmReportScreen(
             )
 
             if (state.draft != null) {
+                SectionTitle("Tipo de residuo")
+                val categories = state.catalog?.categories.orEmpty()
+                when {
+                    state.catalogError != null -> CatalogError(
+                        message = state.catalogError.orEmpty(),
+                        onRetry = viewModel::retryCatalog,
+                    )
+                    categories.isEmpty() -> Text("Cargando tipos de residuos…", style = EcoType.bodySm)
+                    else -> {
+                        EcoSecondaryButton(
+                            text = state.selectedCategory?.let { "Cambiar tipo · ${it.name}" } ?: "Elegir tipo de residuo",
+                            enabled = !state.sending,
+                            fullWidth = true,
+                            onClick = { pickingCategory = true },
+                        )
+                        com.ecosoft.app.ui.common.ReportAssistant(
+                            category = state.selectedCategory?.name,
+                            categories = categories,
+                            onChooseCategory = viewModel::selectCategory,
+                        )
+                        SuggestionCard(
+                            labels = state.labels,
+                            suggestions = state.suggestions,
+                            categories = categories,
+                            labeling = state.labeling,
+                            selectedId = state.draft?.categoryId,
+                            onUse = viewModel::selectCategory,
+                        )
+                        state.selectedCategory?.let { StreamSection(it) }
+                    }
+                }
+            }
+
+            if (state.draft != null) {
                 LocationSection(
                     selected = state.hasLocation,
                     accuracyM = state.draft?.accuracyM,
@@ -193,68 +233,42 @@ fun ConfirmReportScreen(
                     }
                 }
             }
-            com.ecosoft.app.ui.common.ReportAssistant(category = state.selectedCategory?.name)
-
-            when {
-                state.loading -> Unit
-                state.catalogError != null -> CatalogError(
-                    message = state.catalogError.orEmpty(),
-                    onRetry = viewModel::retryCatalog,
-                )
-                else -> {
-                    SuggestionCard(
-                        labels = state.labels,
-                        suggestions = state.suggestions,
-                        categories = state.catalog?.categories.orEmpty(),
-                        labeling = state.labeling,
-                        selectedId = state.draft?.categoryId,
-                        onUse = viewModel::selectCategory,
-                    )
-                    CategorySelector(
-                        categories = state.catalog?.categories.orEmpty(),
-                        selectedId = state.draft?.categoryId,
-                        onSelect = viewModel::selectCategory,
-                    )
-                    state.selectedCategory?.let { category ->
-                        StreamSection(category)
-                    }
-
-                    SectionTitle("Severidad")
-                    state.selectedCategory?.let { category ->
-                        Text(
-                            text = "Sugerencia para este residuo: ${category.defaultSeverity.label}. Ajusta según lo que veas.",
-                            style = EcoType.labelMd,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
+            if (state.draft != null) {
+                SectionTitle("Severidad")
+                state.selectedCategory?.let { category ->
                     Text(
-                        text = "¿Qué tanto residuo hay y qué tan urgente es?",
-                        style = EcoType.bodySm,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    SeveritySelector(
-                        selected = state.draft?.severity ?: com.ecosoft.app.domain.model.Severity.LOW,
-                        onSelect = viewModel::selectSeverity,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    SectionTitle("Observaciones (opcional)")
-                    EcoTextField(
-                        value = state.draft?.notes.orEmpty(),
-                        onValueChange = viewModel::updateNotes,
-                        label = "Describe lo que ves",
-                        placeholder = "Frente al parque, lleva tres días.",
-                        singleLine = false,
-                        minLines = 3,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(
-                        text = "${state.draft?.notes?.length ?: 0}/${CaptureDraftValidator.MAX_NOTES}",
-                        style = EcoType.caption,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.align(Alignment.End),
+                        text = "Sugerencia para este residuo: ${category.defaultSeverity.label}. Ajusta según lo que veas.",
+                        style = EcoType.labelMd,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
+                Text(
+                    text = "¿Qué tanto residuo hay y qué tan urgente es?",
+                    style = EcoType.bodySm,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SeveritySelector(
+                    selected = state.draft?.severity ?: com.ecosoft.app.domain.model.Severity.LOW,
+                    onSelect = viewModel::selectSeverity,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                SectionTitle("Observaciones (opcional)")
+                EcoTextField(
+                    value = state.draft?.notes.orEmpty(),
+                    onValueChange = viewModel::updateNotes,
+                    label = "Describe lo que ves",
+                    placeholder = "Frente al parque, lleva tres días.",
+                    singleLine = false,
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = "${state.draft?.notes?.length ?: 0}/${CaptureDraftValidator.MAX_NOTES}",
+                    style = EcoType.caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.End),
+                )
             }
         }
 
@@ -308,6 +322,23 @@ fun ConfirmReportScreen(
                 pickingLocation = false
             },
         )
+    }
+    if (pickingCategory) {
+        ModalBottomSheet(
+            onDismissRequest = { pickingCategory = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState())
+                    .padding(horizontal = EcoSpacing.page, vertical = EcoSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
+            ) {
+                CategorySelector(state.catalog?.categories.orEmpty(), state.draft?.categoryId) {
+                    viewModel.selectCategory(it)
+                    pickingCategory = false
+                }
+            }
+        }
     }
 }
 
@@ -479,7 +510,7 @@ private fun CategorySelector(
     SectionTitle("Tipo de residuo")
     val grouped = categories.groupBy { it.stream.code }
     val streamOrder = listOf("peligroso", "especial", "organico", "aprovechable", "no_aprovechable")
-    streamOrder.forEach { code ->
+    (streamOrder + grouped.keys).distinct().forEach { code ->
         val group = grouped[code].orEmpty()
         if (group.isEmpty()) return@forEach
         Text(
@@ -533,8 +564,7 @@ private fun CategoryOption(
                 },
                 shape = EcoShape.md,
             )
-            .semantics { role = Role.RadioButton }
-            .clickable(onClick = onClick),
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
     ) {
         Column(
             modifier = Modifier.padding(EcoSpacing.sm),

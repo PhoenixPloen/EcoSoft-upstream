@@ -21,9 +21,15 @@ interface RewardsApi {
     @PATCH("municipal/rewards/redemptions/{id}")
     suspend fun review(@Path("id") id: String, @Body body: ReviewReward): Response<Unit>
 
+    @GET("municipal/rewards/reports/{id}/verify")
+    suspend fun verificationStatus(@Path("id") id: String): Response<RewardVerificationStatus>
+
     @POST("municipal/rewards/reports/{id}/verify")
     suspend fun verify(@Path("id") id: String): Response<RewardVerification>
 }
+
+@Serializable
+data class RewardVerificationStatus(val verified: Boolean)
 
 @Serializable
 data class RewardWallet(

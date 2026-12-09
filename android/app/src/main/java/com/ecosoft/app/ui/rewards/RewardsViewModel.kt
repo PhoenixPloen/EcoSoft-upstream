@@ -24,7 +24,7 @@ data class RewardsUiState(
     val wallet: RewardWallet? = null,
     val requests: List<RewardRedemption>? = null,
     val working: Boolean = false,
-    val verified: Boolean = false,
+    val verified: Boolean? = null,
     val message: String? = null,
 )
 
@@ -47,6 +47,11 @@ class RewardsViewModel @Inject constructor(private val api: RewardsApi) : ViewMo
     fun review(id: String, status: String) = run {
         api.review(id, ReviewReward(status)).ensureSuccessful()
         refresh(municipal = true)
+    }
+
+    fun loadVerification(id: String) = run {
+        val status = api.verificationStatus(id).required()
+        _state.update { it.copy(verified = status.verified) }
     }
 
     fun verify(id: String) = run {
