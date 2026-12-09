@@ -103,10 +103,13 @@ fun MunicipalInboxScreen(
                 Text("Bandeja de reportes", style = EcoType.headlineMd)
                 val total = if (state.total == 1) "1 reporte" else "${state.total} reportes"
                 Text(
-                    if (state.loading) "Actualizando bandeja…" else "$total con los filtros actuales",
+                    if (state.loading) "Actualizando bandeja…" else "$total · Mayor puntaje primero",
                     style = EcoType.bodySm,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (state.filters.fromEpochMs == null && state.filters.toEpochMs == null) {
+                    Text("Últimos 30 días", style = EcoType.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
@@ -114,7 +117,8 @@ fun MunicipalInboxScreen(
                 horizontalArrangement = Arrangement.spacedBy(EcoSpacing.xs),
             ) {
                 val active = setOf(ReportStatus.PENDING, ReportStatus.IN_ATTENTION)
-                val choices = listOf("Activos" to active) + ReportStatus.entries.map { it.label to setOf(it) }
+                val choices = listOf("Activos" to active, "Todos" to ReportStatus.entries.toSet()) +
+                    ReportStatus.entries.map { it.label to setOf(it) }
                 choices.forEach { (label, statuses) ->
                     FilterPill(label, state.filters.statuses == statuses, {
                         viewModel.applyFilters(state.filters.copy(statuses = statuses))
@@ -158,9 +162,12 @@ fun MunicipalInboxScreen(
                     title = if (state.filters.activeCount > 0) "No hay reportes con estos filtros"
                         else "No hay reportes activos",
                     body = if (state.filters.activeCount > 0) "Prueba con otros filtros."
-                        else "Puedes consultar los reportes resueltos con los filtros de estado.",
-                    ctaLabel = if (state.filters.activeCount > 0) "Limpiar filtros" else "Actualizar",
-                    onCta = if (state.filters.activeCount > 0) viewModel::clearFilters else viewModel::refresh,
+                        else "Usa Todos para ver también los reportes resueltos.",
+                    ctaLabel = if (state.filters.activeCount > 0) "Limpiar filtros" else "Ver todos los estados",
+                    onCta = {
+                        if (state.filters.activeCount > 0) viewModel.clearFilters()
+                        else viewModel.applyFilters(state.filters.copy(statuses = ReportStatus.entries.toSet()))
+                    },
                     modifier = Modifier.padding(top = EcoSpacing.lg),
                 )
                 else -> LazyColumn(

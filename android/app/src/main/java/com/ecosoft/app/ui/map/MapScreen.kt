@@ -442,14 +442,23 @@ private fun MapCanvas(
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 shape = EcoShape.md,
             ) {
-                Text(
-                    text = if (state.filters.isEmpty() && state.reportFilters == MapReportFilters()) {
-                        "No hay reportes en esta zona. Mueve el mapa para explorar."
-                    } else "No hay reportes que coincidan con estos filtros.",
-                    style = EcoType.bodySm,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(EcoSpacing.md),
-                )
+                Column(Modifier.padding(horizontal = EcoSpacing.md, vertical = EcoSpacing.sm)) {
+                    Text(
+                        text = if (state.filters.isEmpty() && state.reportFilters == MapReportFilters()) {
+                            "No hay reportes en esta zona."
+                        } else "No hay reportes que coincidan con estos filtros.",
+                        style = EcoType.bodySm,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (samples.isNotEmpty()) {
+                        TextButton(onClick = {
+                            viewModel.focusReportLocation(
+                                samples.map { it.latitude }.average(),
+                                samples.map { it.longitude }.average(),
+                            )
+                        }) { Text("Centrar en Lima") }
+                    }
+                }
             }
         }
 

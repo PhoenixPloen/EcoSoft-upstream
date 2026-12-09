@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.ecosoft.app.core.designsystem.component.EcoPrimaryButton
 import com.ecosoft.app.core.designsystem.component.EcoTextAction
 import com.ecosoft.app.core.designsystem.component.FilterPill
+import com.ecosoft.app.core.designsystem.theme.EcoTheme
 import com.ecosoft.app.core.designsystem.theme.EcoSpacing
 import com.ecosoft.app.core.designsystem.theme.EcoType
 import com.ecosoft.app.domain.model.MunicipalFilters
@@ -75,7 +76,15 @@ fun InboxFiltersSheet(
             }
 
             FilterGroup("Prioridad") {
+                FilterPill("Todas", draft.priorities.isEmpty(), {
+                    draft = draft.copy(priorities = emptySet())
+                })
                 Priority.entries.forEach { priority ->
+                    val color = when (priority) {
+                        Priority.HIGH -> EcoTheme.colors.priorityHigh
+                        Priority.MEDIUM -> EcoTheme.colors.priorityMedium
+                        Priority.LOW -> EcoTheme.colors.priorityLow
+                    }
                     FilterPill(
                         label = priority.label,
                         selected = priority in draft.priorities,
@@ -84,11 +93,16 @@ fun InboxFiltersSheet(
                                 priorities = draft.priorities.toggle(priority),
                             )
                         },
+                        indicatorColor = color,
                     )
                 }
             }
 
             FilterGroup("Estado") {
+                val allStatuses = ReportStatus.entries.toSet()
+                FilterPill("Todos", draft.statuses == allStatuses, {
+                    draft = draft.copy(statuses = allStatuses)
+                })
                 ReportStatus.entries.forEach { status ->
                     FilterPill(
                         label = status.label,

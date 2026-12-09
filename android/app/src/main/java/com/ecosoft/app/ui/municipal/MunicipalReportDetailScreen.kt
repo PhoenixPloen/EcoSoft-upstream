@@ -370,16 +370,17 @@ private fun BreakdownCard(breakdown: PriorityBreakdown) {
                 style = EcoType.bodySm,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            BreakdownRow("Severidad", "Qué tan grave es la acumulación reportada.",
+            BreakdownRow("Severidad", "Una acumulación leve aporta 0 puntos, la moderada la mitad y la grave el máximo.",
                 breakdown.severityScore, breakdown.severityWeight)
             HorizontalDivider()
             BreakdownRow("Cercanía a una zona sensible",
                 breakdown.proximityZoneName?.let { "Zona considerada: $it." }
-                    ?: "Evalúa la cercanía a lugares como colegios o centros de salud.",
+                    ?: "El aporte es cero cuando el punto queda fuera del área de influencia de las zonas sensibles.",
                 breakdown.proximityScore, breakdown.proximityWeight)
             HorizontalDivider()
             BreakdownRow("Reportes cercanos",
-                "Evalúa cuántos reportes activos se agrupan en el mismo punto.",
+                if (breakdown.frequencyActiveReports <= 1) "El cálculo registró como máximo un reporte activo en este punto."
+                else "Hay ${breakdown.frequencyActiveReports} reportes activos en el mismo punto.",
                 breakdown.frequencyScore, breakdown.frequencyWeight)
             if (breakdown.typeWeight > 0.0) {
                 HorizontalDivider()
