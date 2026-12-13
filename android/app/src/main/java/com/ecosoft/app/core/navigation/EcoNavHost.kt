@@ -250,9 +250,9 @@ fun EcoNavHost() {
                         navController.navigate(Destinations.municipalReport(reportId))
                     },
                     onStartCapture = {},
-                    onOpenZones = if ((sessionState as? SessionState.Authenticated)?.user?.role == UserRole.ADMIN) {
-                        { navController.navigate(Destinations.ZONES) { launchSingleTop = true } }
-                    } else null,
+                    onOpenZones = {
+                        navController.navigate(Destinations.ZONES) { launchSingleTop = true }
+                    },
                 )
             }
             composable(Destinations.MUNICIPAL_PROFILE) {
@@ -262,9 +262,9 @@ fun EcoNavHost() {
                     onSelect = onTabSelect,
                     onOpenPrivacy = { navController.navigate(Destinations.PRIVACY) },
                     onOpenRewards = { navController.navigate(Destinations.MUNICIPAL_REWARDS) },
-                    onOpenZones = if ((sessionState as? SessionState.Authenticated)?.user?.role == UserRole.ADMIN) {
-                        { navController.navigate(Destinations.ZONES) { launchSingleTop = true } }
-                    } else null,
+                    onOpenZones = {
+                        navController.navigate(Destinations.ZONES) { launchSingleTop = true }
+                    },
                     onOpenInfo = { section ->
                         navController.navigate(Destinations.info(section)) { launchSingleTop = true }
                     },

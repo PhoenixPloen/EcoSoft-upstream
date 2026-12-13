@@ -614,7 +614,7 @@ registry.registerPath({
   method: 'post',
   path: '/v1/zones',
   tags: ['zones'],
-  summary: 'Create a sensitive zone (administrator)',
+  summary: 'Create a sensitive zone (municipal)',
   description:
     'The weight is derived from the type by the server. Creation enqueues a `zone_recompute` job for active reports within the configured influence distance (300 m by default) of the zone edge.',
   security: [{ bearerAuth: [] }],
@@ -635,7 +635,7 @@ registry.registerPath({
   method: 'patch',
   path: '/v1/zones/{id}',
   tags: ['zones'],
-  summary: 'Update a sensitive zone (administrator)',
+  summary: 'Update a sensitive zone (municipal)',
   description:
     'Accepts name, type, center and radius. Geometry or type changes enqueue `zone_recompute`.',
   security: [{ bearerAuth: [] }],
@@ -660,7 +660,7 @@ registry.registerPath({
   method: 'delete',
   path: '/v1/zones/{id}',
   tags: ['zones'],
-  summary: 'Soft-delete a sensitive zone (administrator)',
+  summary: 'Soft-delete a sensitive zone (municipal)',
   description: 'Sets `isActive=false` and enqueues a recomputation so affected priorities drop.',
   security: [{ bearerAuth: [] }],
   request: { params: z.object({ id: z.uuid() }) },

@@ -130,27 +130,29 @@ describe('D3 authorization guards', () => {
       .expect(403);
   });
 
-  it('allows municipal users to read the catalog and reserves zone creation for admins', async () => {
+  it('allows municipal users to read the catalog and create zones (admins too)', async () => {
     const { app, municipalToken, adminToken } = await buildReportsHarness();
     await request(app)
       .get('/v1/categories')
       .set('Authorization', `Bearer ${municipalToken}`)
       .expect(200);
-    await request(app)
-      .post('/v1/zones')
-      .set('Authorization', `Bearer ${municipalToken}`)
-      .expect(403);
+    const zoneBody = {
+      name: 'Colegio San José',
+      type: 'colegio',
+      center: { latitude: 4.7105, longitude: -74.073 },
+      radiusM: 80,
+    };
     const created = await request(app)
       .post('/v1/zones')
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        name: 'Colegio San José',
-        type: 'colegio',
-        center: { latitude: 4.7105, longitude: -74.073 },
-        radiusM: 80,
-      })
+      .set('Authorization', `Bearer ${municipalToken}`)
+      .send(zoneBody)
       .expect(201);
     expect(created.body.weight).toBe(0.9);
+    await request(app)
+      .post('/v1/zones')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(zoneBody)
+      .expect(201);
   });
 });
 
