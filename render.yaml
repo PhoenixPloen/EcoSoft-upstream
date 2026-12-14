@@ -50,6 +50,12 @@ services:
       - key: PUSH_DISABLED
         value: "true"
 
+# NOTE (verified 2026-12-14): the actual production database is the
+# externally provisioned Render instance in Ohio (ecosoft_db, PostgreSQL 18),
+# NOT the PG16/Oregon/ecosoft values below. Do not recreate or downsync the
+# database from this blueprint without checking the Render dashboard first;
+# the blueprint values are stale. Migrations are applied manually from a
+# workstation with the external URL (see plan/render-deployment.md).
 databases:
   - name: ecosoft-db
     plan: free

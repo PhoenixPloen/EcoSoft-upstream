@@ -2,10 +2,12 @@ package com.ecosoft.app.ui.map
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import com.ecosoft.app.R
 import com.ecosoft.app.domain.map.MapCluster
 import com.ecosoft.app.domain.model.Priority
 
@@ -78,6 +80,23 @@ object MapMarkerPainter {
             Priority.LOW -> lowColor
         }
         return dot(context, color)
+    }
+
+    /** Blue 3D user marker from the supplied reference, decoded only once per density. */
+    fun userAvatar(context: Context): Bitmap {
+        val density = context.resources.displayMetrics.density
+        val desiredHeight = (72 * density).toInt().coerceAtLeast(1)
+        val key = "user-avatar-$desiredHeight"
+        return cache.getOrPut(key) {
+            val original = requireNotNull(
+                BitmapFactory.decodeResource(context.resources, R.drawable.ecosoft_monigote_azul),
+            ) { "Missing user location avatar drawable" }
+            val targetWidth = (original.width.toFloat() / original.height * desiredHeight)
+                .toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(original, targetWidth, desiredHeight, true).also {
+                if (it !== original) original.recycle()
+            }
+        }
     }
 
     fun dot(context: Context, color: Int): Bitmap {

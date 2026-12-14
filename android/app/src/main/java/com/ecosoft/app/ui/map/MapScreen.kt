@@ -250,8 +250,17 @@ private fun MapCanvas(
                     exampleId = item.number
                 }
             }
-            currentPosition?.let {
-                marker(GeoPoint(it.latitude, it.longitude), Color(0xFF205AC8).toArgb(), "Tu ubicación")
+            currentPosition?.let { point ->
+                val bitmap = MapMarkerPainter.userAvatar(context)
+                val drawable = BitmapDrawable(context.resources, bitmap).apply {
+                    setBounds(0, 0, bitmap.width, bitmap.height)
+                }
+                added.add(Marker(map).apply {
+                    position = GeoPoint(point.latitude, point.longitude)
+                    title = "Tu ubicación"
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                    icon = drawable
+                })
             }
             map.overlays.addAll(added)
             map.invalidate()

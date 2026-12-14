@@ -463,6 +463,21 @@ prefix outside `reports/`.
   check 0–1, radius 20–500) and `priority_jobs`. Documented deviations:
   `type` also accepts `cluster_recompute`, `cluster_id` supports that job and
   `attempts` enforces the 3-attempt budget.
+- `006_account_deletion.sql` adds `users.deleted_at` (account deletion
+  anonymizes the user row; reports are kept without an identifiable owner).
+- `007_notifications.sql` (D8) creates `device_tokens`, `notifications` and the
+  FCM `notification_outbox`.
+- `008_rewards.sql` creates `reward_verifications`, `reward_products` and
+  `reward_redemptions` (unique `(user_id, request_id)` idempotency key).
+- `009_account_recovery.sql` creates `password_recovery` (one active code per
+  user, stored as a hash, 20-minute expiry enforced by the route).
+- `010_reward_product_images.sql` adds `reward_products.image_url`
+  (nullable, `https://`-only CHECK).
+- `011_clarify_electronics_guidance.sql` rewrites the `electronicos` category
+  `handling_note` (data-only UPDATE, no schema change).
+- `012_report_media.sql` creates `report_media`, the table backing the
+  optional `STORAGE_BACKEND=postgres` image storage (inert under the default
+  `s3` backend).
 
 ### Seed data
 
@@ -543,7 +558,7 @@ credentials, so make sure the bucket exists or let the seed create it:
 RUN_DB_TESTS=1 DATABASE_URL=postgresql://ecosoft:ecosoft@localhost:5433/ecosoft npm test
 ```
 
-It covers migrations 001→005 from scratch, seed idempotency, real image
+It covers migrations 001→012 from scratch, seed idempotency, real image
 sanitization (EXIF stripped, resized, thumbnail), idempotent `clientUuid`
 replays, missing/foreign/fake/oversized images, 40 m vs. 100 m clustering,
 frequency changes after resolving, zone recomputation through
