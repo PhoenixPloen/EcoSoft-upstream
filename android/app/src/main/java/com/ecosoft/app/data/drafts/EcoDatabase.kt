@@ -7,7 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [DraftReportEntity::class, CatalogCacheEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class EcoDatabase : RoomDatabase() {
@@ -15,6 +15,13 @@ abstract class EcoDatabase : RoomDatabase() {
     abstract fun catalogCacheDao(): CatalogCacheDao
 
     companion object {
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE draft_reports ADD COLUMN area TEXT NOT NULL DEFAULT 'POINT'")
+                db.execSQL("UPDATE draft_reports SET area = 'SEGMENT' WHERE endLatitude IS NOT NULL AND endLongitude IS NOT NULL")
+            }
+        }
+
         const val NAME = "ecosoft.db"
 
         val MIGRATION_2_3 = object : Migration(2, 3) {

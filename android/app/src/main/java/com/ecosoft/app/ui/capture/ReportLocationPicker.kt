@@ -49,6 +49,7 @@ internal fun ReportLocationPicker(
     longitude: Double?,
     onDismiss: () -> Unit,
     onConfirm: (Double, Double) -> Unit,
+    markingStart: Boolean = false,
     startOfExtent: GeoPoint? = null,
     error: String? = null,
 ) {
@@ -82,10 +83,20 @@ internal fun ReportLocationPicker(
                         Icon(EcoIcons.Close, contentDescription = "Cancelar selección")
                     }
                     Column(modifier = Modifier.padding(start = EcoSpacing.sm, end = EcoSpacing.md)) {
-                        Text(if (endOfExtent) "Marca el final del tramo" else "Marca el lugar del reporte", style = EcoType.titleMd)
                         Text(
-                            if (endOfExtent) "Pon el pin donde termina la acumulación. El punto inicial ya quedó marcado."
-                            else "Mueve el mapa hasta ubicar el punto o el inicio de la acumulación.",
+                            when {
+                                endOfExtent -> "Marca el fin del tramo"
+                                markingStart -> "Marca el inicio del tramo"
+                                else -> "Marca el lugar del reporte"
+                            },
+                            style = EcoType.titleMd,
+                        )
+                        Text(
+                            when {
+                                endOfExtent -> "Mueve el pin al fin de la acumulación. La letra A indica el inicio."
+                                markingStart -> "Mueve el mapa hasta que el pin esté donde empieza la acumulación."
+                                else -> "Mueve el mapa hasta ubicar el punto donde están los residuos."
+                            },
                             style = EcoType.bodySm,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -158,7 +169,11 @@ internal fun ReportLocationPicker(
                     verticalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
                 ) {
                     Text(
-                        text = if (endOfExtent) "Fin del tramo" else "Dirección del pin",
+                        text = when {
+                            endOfExtent -> "B · Fin del tramo"
+                            markingStart -> "A · Inicio del tramo"
+                            else -> "Dirección del pin"
+                        },
                         style = EcoType.labelLg,
                     )
                     Text(
@@ -171,7 +186,11 @@ internal fun ReportLocationPicker(
                     }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = EcoType.bodySm) }
                     EcoPrimaryButton(
-                        text = if (endOfExtent) "Confirmar final del tramo" else "Confirmar este punto",
+                        text = when {
+                            endOfExtent -> "Confirmar fin del tramo"
+                            markingStart -> "Confirmar inicio del tramo"
+                            else -> "Confirmar este punto"
+                        },
                         onClick = {
                             mapView?.mapCenter?.let { center ->
                                 onConfirm(center.latitude, center.longitude)

@@ -1,6 +1,7 @@
 package com.ecosoft.app.domain.capture
 
 import com.ecosoft.app.domain.model.ReportDraft
+import com.ecosoft.app.domain.model.ReportArea
 
 /** Field-level validation for the confirm screen (D4-T10). */
 object CaptureDraftValidator {
@@ -18,8 +19,18 @@ object CaptureDraftValidator {
     fun validateNotes(notes: String): String? =
         if (notes.length > MAX_NOTES) "Máximo $MAX_NOTES caracteres" else null
 
+    fun validateArea(draft: ReportDraft): String? = when (draft.area) {
+        ReportArea.POINT -> validateLocation(draft.latitude, draft.longitude)
+        ReportArea.SEGMENT_NEEDS_START -> "Marca el inicio del tramo"
+        ReportArea.SEGMENT -> when {
+            validateLocation(draft.latitude, draft.longitude) != null -> "Marca el inicio del tramo"
+            validateLocation(draft.extentEnd?.latitude, draft.extentEnd?.longitude) != null -> "Marca el fin del tramo"
+            else -> null
+        }
+    }
+
     fun firstError(draft: ReportDraft): String? =
         validateCategory(draft.categoryId)
-            ?: validateLocation(draft.latitude, draft.longitude)
+            ?: validateArea(draft)
             ?: validateNotes(draft.notes)
 }

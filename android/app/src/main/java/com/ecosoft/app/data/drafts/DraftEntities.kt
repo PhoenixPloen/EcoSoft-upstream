@@ -1,6 +1,7 @@
 package com.ecosoft.app.data.drafts
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -39,6 +40,7 @@ data class DraftReportEntity(
     val updatedAtEpochMs: Long,
     val endLatitude: Double? = null,
     val endLongitude: Double? = null,
+    @ColumnInfo(defaultValue = "'POINT'") val area: String = "POINT",
 )
 
 /** Raw JSON cache for the catalog (`GET /categories`, `GET /streams`). */

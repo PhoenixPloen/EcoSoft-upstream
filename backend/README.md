@@ -410,7 +410,9 @@ El ciudadano puede corregir el tipo de un reporte propio mientras se encuentre p
 
 ### Direcciones, zonas sensibles y reciclaje
 
-El formulario de Android guía al usuario por Residuo, Ubicación y Revisar. La dirección se consulta con el geocodificador de Android. Si este no responde, la app puede mostrar una referencia aproximada de calles cerca de San Marcos a partir de datos locales de OpenStreetMap. La miniatura muestra el pin seleccionado o una franja entre el inicio y el fin. La franja estima el alcance del reporte y no representa una ruta por las calles.
+El formulario de Android guía al usuario por Residuo, Ubicación y Revisar. En Ubicación se distingue entre un solo punto y un tramo de calle. Un tramo exige confirmar por separado A (inicio) y B (fin). La ubicación del teléfono puede usarse explícitamente para cualquiera de los dos extremos. Mientras se marca B, el mapa muestra A como referencia. Un borrador puede conservar el tramo incompleto hasta que el ciudadano lo termine.
+
+La dirección se consulta con el geocodificador de Android. Si este no responde, la app puede mostrar una referencia aproximada de calles cerca de San Marcos a partir de datos locales de OpenStreetMap. La miniatura muestra el pin seleccionado o una franja que estima el alcance entre ambos extremos.
 
 La migración `018_lima_oeste_zones.sql` amplía la cobertura al entorno de Lima oeste y al área colindante del Callao. Incluye principalmente centros educativos y de salud identificados en OpenStreetMap. Donde el mapa trae solo un punto se usa un radio referencial de 20 m. Se aplica el mismo cálculo de exposición que en el piloto. La base espacial y las consultas se ejecutan en la API, y Android dibuja las zonas visibles en el mapa. [Datos de OpenStreetMap y licencia ODbL](https://www.openstreetmap.org/copyright).
 

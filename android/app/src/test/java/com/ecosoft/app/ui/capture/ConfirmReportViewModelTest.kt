@@ -415,6 +415,36 @@ class ConfirmReportViewModelTest {
     }
 
     @Test
+    fun `a segment requires an explicit start and can use GPS for the end`() {
+        val gps = FakeLocation(point)
+        val drafts = FakeDrafts(draft().copy(categoryId = 1, categorySlug = "peligrosos"))
+        val reports = FakeReports(createdOutcome)
+        val vm = viewModel(drafts = drafts, location = gps, reports = reports)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        vm.selectArea(segment = true)
+        assertFalse(vm.state.value.canSubmit)
+        vm.submit({}, {})
+        assertEquals("Marca el inicio del tramo", vm.state.value.formError)
+        assertNull(reports.submitted)
+
+        val startLat = point.latitude - 0.001
+        assertTrue(vm.selectLocation(startLat, point.longitude, LocationTarget.START))
+        assertFalse(vm.state.value.canSubmit)
+        assertFalse(vm.selectLocation(startLat, point.longitude, LocationTarget.END))
+        vm.refreshLocation(LocationTarget.END)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(startLat, vm.state.value.draft?.latitude)
+        assertEquals(point.latitude, vm.state.value.draft?.extentEnd?.latitude)
+        assertTrue(vm.state.value.canSubmit)
+        vm.submit({}, {})
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(startLat, reports.submitted?.latitude)
+        assertEquals(point.latitude, reports.submitted?.extentEnd?.latitude)
+    }
+
+    @Test
     fun `a manual point takes precedence over an in-flight GPS request`() {
         val pendingGps = CompletableDeferred<GeoPoint?>()
         val location = object : LocationProvider {

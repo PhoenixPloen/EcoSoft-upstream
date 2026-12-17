@@ -12,6 +12,12 @@ enum class DraftStatus {
     PERMANENT_FAILURE,
 }
 
+enum class ReportArea {
+    POINT,
+    SEGMENT_NEEDS_START,
+    SEGMENT,
+}
+
 data class ReportDraft(
     val clientUuid: String,
     val imagePath: String,
@@ -38,6 +44,7 @@ data class ReportDraft(
     /** Owning account, so queues never mix between users (D6). */
     val userId: String? = null,
     val extentEnd: GeoPoint? = null,
+    val area: ReportArea = if (extentEnd == null) ReportArea.POINT else ReportArea.SEGMENT,
 )
 
 /** Minimal response of `POST /v1/reports` needed by the success screen. */

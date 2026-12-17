@@ -71,6 +71,7 @@ import com.ecosoft.app.core.designsystem.theme.EcoTheme
 import com.ecosoft.app.core.designsystem.theme.EcoType
 import com.ecosoft.app.core.designsystem.theme.streamFor
 import com.ecosoft.app.domain.model.ReportCategory
+import com.ecosoft.app.domain.model.ReportArea
 import com.ecosoft.app.domain.model.GeoPoint
 import com.ecosoft.app.ui.map.ReportPlace
 import com.ecosoft.app.ui.map.ReportPlacePreview
@@ -101,30 +102,39 @@ fun ConfirmReportScreen(
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
 
-    var pickingLocation by rememberSaveable { mutableStateOf(false) }
-    var pickingExtent by rememberSaveable { mutableStateOf(false) }
+    var pickerTarget by rememberSaveable { mutableStateOf<LocationTarget?>(null) }
+    var gpsTarget by rememberSaveable { mutableStateOf(LocationTarget.POINT) }
     var showingRecycling by rememberSaveable { mutableStateOf(false) }
     var extentError by rememberSaveable { mutableStateOf(false) }
     var pickingCategory by rememberSaveable { mutableStateOf(false) }
     var locationPermissionRequested by rememberSaveable { mutableStateOf(false) }
     var locationPermissionDenied by rememberSaveable { mutableStateOf(false) }
+    val steps = ReportFormStep.entries
+    var stepIndex by rememberSaveable { mutableStateOf(0) }
+    val step = steps[stepIndex]
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { grants ->
         locationPermissionDenied = !grants.values.any { it }
-        if (!locationPermissionDenied) viewModel.refreshLocation()
+        if (!locationPermissionDenied) viewModel.refreshLocation(gpsTarget)
     }
 
-    fun requestLocation() {
+    fun useGps(target: LocationTarget) {
+        gpsTarget = target
+        if (hasLocationPermission()) {
+            viewModel.refreshLocation(target)
+            return
+        }
         locationPermissionRequested = true
         locationPermissionLauncher.launch(
             arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
         )
     }
 
-    LaunchedEffect(state.draft?.clientUuid) {
-        if (state.draft != null && !state.hasLocation && !hasLocationPermission() && !locationPermissionRequested) {
-            requestLocation()
+    LaunchedEffect(state.draft?.clientUuid, step) {
+        if (step == ReportFormStep.LOCATION && state.draft?.area == ReportArea.POINT &&
+            !state.hasLocation && !hasLocationPermission() && !locationPermissionRequested) {
+            useGps(LocationTarget.POINT)
         }
     }
 
@@ -135,13 +145,12 @@ fun ConfirmReportScreen(
         }
     }
 
-    val steps = ReportFormStep.entries
-    var stepIndex by rememberSaveable { mutableStateOf(0) }
-    val step = steps[stepIndex]
     val draft = state.draft
-    val start = draft?.let { d ->
+    val isSegment = draft?.area?.let { it != ReportArea.POINT } == true
+    val reference = draft?.let { d ->
         d.latitude?.let { lat -> d.longitude?.let { lng -> GeoPoint(lat, lng, d.accuracyM, 0) } }
     }
+    val start = reference?.takeUnless { draft?.area == ReportArea.SEGMENT_NEEDS_START }
     val end = draft?.extentEnd
     val startPlace = rememberReportPlace(start)
     val endPlace = rememberReportPlace(end)
@@ -209,8 +218,10 @@ fun ConfirmReportScreen(
                         }
                     }
                     ReportFormStep.LOCATION -> {
-                        SectionTitle("¿Dónde está la acumulación?")
+                        SectionTitle("¿Están en un punto o se extienden por la calle?")
+                        AreaChoices(isSegment, viewModel::selectArea)
                         LocationSection(
+                            isSegment = isSegment,
                             start = start,
                             end = end,
                             startPlace = startPlace,
@@ -223,25 +234,12 @@ fun ConfirmReportScreen(
                                 else -> null
                             },
                             enabled = !state.sending,
-                            onPick = { pickingLocation = true },
-                            onRefresh = { if (hasLocationPermission()) viewModel.refreshLocation() else requestLocation() },
+                            onPick = { target ->
+                                extentError = false
+                                pickerTarget = target
+                            },
+                            onRefresh = ::useGps,
                         )
-                        if (start != null) {
-                            EcoCard(modifier = Modifier.fillMaxWidth()) {
-                                Text("¿Se extiende por la calle?", style = EcoType.titleMd)
-                                Text(
-                                    if (end == null) "Si ocupa más de un punto, marca dónde termina."
-                                    else "La franja del mapa muestra el tramo aproximado entre ambos puntos.",
-                                    style = EcoType.bodySm,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                EcoTextAction(if (end == null) "Marcar fin del tramo" else "Mover el final", {
-                                    extentError = false
-                                    pickingExtent = true
-                                }, enabled = !state.sending)
-                                if (end != null) EcoTextAction("Quitar final del tramo", viewModel::clearExtent, enabled = !state.sending)
-                            }
-                        }
                         if (category?.stream?.code == "aprovechable" && start != null) {
                             EcoCard(modifier = Modifier.fillMaxWidth()) {
                                 Text("Dónde reciclar", style = EcoType.titleMd)
@@ -255,12 +253,14 @@ fun ConfirmReportScreen(
                         EcoCard(modifier = Modifier.fillMaxWidth()) {
                             ReviewRow("Residuo", category?.name ?: "Por elegir", EcoIcons.Info) { stepIndex = 0 }
                             ReviewRow(
-                                if (end == null) "Ubicación" else "Inicio del tramo",
+                                if (isSegment) "Inicio del tramo" else "Ubicación",
                                 startPlace.address ?: if (start != null) "Punto marcado en el mapa" else "Por elegir",
                                 EcoIcons.Location,
                             ) { stepIndex = 1 }
-                            if (end != null) {
-                                ReviewRow("Fin del tramo", endPlace.address ?: "Punto B marcado", EcoIcons.Map) { stepIndex = 1 }
+                            if (isSegment) {
+                                ReviewRow("Fin del tramo", endPlace.address ?: if (end != null) "Punto B marcado" else "Por elegir", EcoIcons.Map) {
+                                    stepIndex = 1
+                                }
                             }
                         }
                         SectionTitle("¿Qué tan grave parece?")
@@ -290,7 +290,7 @@ fun ConfirmReportScreen(
                 val advancing = stepIndex < steps.lastIndex
                 val canAdvance = guest || when (step) {
                     ReportFormStep.WASTE -> category != null
-                    ReportFormStep.LOCATION -> start != null
+                    ReportFormStep.LOCATION -> state.hasLocation
                     ReportFormStep.REVIEW -> false
                 }
                 if (guest && !advancing) {
@@ -333,27 +333,18 @@ fun ConfirmReportScreen(
     if (showingRecycling && start != null && category != null) {
         RecyclingPointsDialog(origin = start, category = category, guest = guest, onDismiss = { showingRecycling = false })
     }
-    if (pickingExtent && start != null) {
+    pickerTarget?.let { target ->
+        val initial = if (target == LocationTarget.END) end ?: start else reference ?: state.location
         ReportLocationPicker(
-            latitude = end?.latitude ?: start.latitude,
-            longitude = end?.longitude ?: start.longitude,
-            startOfExtent = start,
+            latitude = initial?.latitude,
+            longitude = initial?.longitude,
+            markingStart = target == LocationTarget.START,
+            startOfExtent = start.takeIf { target == LocationTarget.END },
             error = if (extentError) "Marca el final a entre 5 metros y 2 kilómetros del inicio." else null,
-            onDismiss = { pickingExtent = false },
+            onDismiss = { pickerTarget = null },
             onConfirm = { latitude, longitude ->
-                extentError = !viewModel.selectExtentEnd(latitude, longitude)
-                if (!extentError) pickingExtent = false
-            },
-        )
-    }
-    if (pickingLocation) {
-        ReportLocationPicker(
-            latitude = start?.latitude,
-            longitude = start?.longitude,
-            onDismiss = { pickingLocation = false },
-            onConfirm = { latitude, longitude ->
-                viewModel.selectLocation(latitude, longitude)
-                pickingLocation = false
+                extentError = !viewModel.selectLocation(latitude, longitude, target)
+                if (!extentError) pickerTarget = null
             },
         )
     }
@@ -559,7 +550,36 @@ private fun WasteChoices(
 }
 
 @Composable
+private fun AreaChoices(isSegment: Boolean, onSelect: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EcoSpacing.sm)) {
+        listOf(false, true).forEach { segment ->
+            val selected = isSegment == segment
+            Surface(
+                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                shape = EcoShape.md,
+                modifier = Modifier.weight(1f).clip(EcoShape.md)
+                    .selectable(selected, role = Role.RadioButton) { onSelect(segment) },
+            ) {
+                Column(
+                    Modifier.padding(EcoSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(EcoSpacing.xs),
+                ) {
+                    Icon(if (segment) EcoIcons.Map else EcoIcons.Location, contentDescription = null)
+                    Text(if (segment) "Un tramo de calle" else "Un solo punto", style = EcoType.titleMd)
+                    Text(
+                        if (segment) "Se extienden por la calle." else "Están en un mismo lugar.",
+                        style = EcoType.bodySm,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun LocationSection(
+    isSegment: Boolean,
     start: GeoPoint?,
     end: GeoPoint?,
     startPlace: ReportPlace,
@@ -567,30 +587,46 @@ private fun LocationSection(
     loading: Boolean,
     error: String?,
     enabled: Boolean,
-    onPick: () -> Unit,
-    onRefresh: () -> Unit,
+    onPick: (LocationTarget) -> Unit,
+    onRefresh: (LocationTarget) -> Unit,
 ) {
     EcoCard(modifier = Modifier.fillMaxWidth()) {
         if (start != null) {
             ReportPlacePreview(start, end, Modifier.fillMaxWidth().height(156.dp))
-            LocationLine(if (end == null) "Dirección seleccionada" else "A · Inicio del tramo", startPlace)
+            LocationLine(if (isSegment) "A · Inicio del tramo" else "Dirección seleccionada", startPlace)
             startPlace.municipality?.let { Text(it, style = EcoType.bodySm, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (end != null) LocationLine("B · Fin del tramo", endPlace)
-        } else {
-            Text(
-                when {
-                    loading -> "Buscando tu ubicación…"
-                    error != null -> error
-                    else -> "Ubica el punto en el mapa o usa el GPS del teléfono."
-                },
-                style = EcoType.bodyMd,
-            )
         }
-        EcoSecondaryButton(
-            text = if (start == null) "Marcar en el mapa" else "Cambiar punto en el mapa",
-            onClick = onPick, enabled = enabled, fullWidth = true, icon = EcoIcons.Map,
-        )
-        EcoTextAction("Usar mi ubicación", onRefresh, enabled = enabled && !loading)
+        if (loading) Text("Buscando tu ubicación…", style = EcoType.bodyMd)
+        error?.let { Text(it, style = EcoType.bodySm, color = MaterialTheme.colorScheme.error) }
+        if (isSegment) {
+            if (start == null) {
+                Text("Marca dónde empieza y dónde termina la acumulación.", style = EcoType.bodyMd)
+            }
+            EcoSecondaryButton(
+                text = if (start == null) "Marcar inicio del tramo" else "Cambiar inicio del tramo",
+                onClick = { onPick(LocationTarget.START) }, enabled = enabled, fullWidth = true, icon = EcoIcons.Map,
+            )
+            EcoTextAction("Usar mi ubicación como inicio", { onRefresh(LocationTarget.START) }, enabled = enabled && !loading)
+            if (start != null) {
+                if (end != null) {
+                    LocationLine("B · Fin del tramo", endPlace)
+                    Text("La franja del mapa muestra el tramo aproximado.", style = EcoType.bodySm)
+                }
+                EcoSecondaryButton(
+                    text = if (end == null) "Marcar fin del tramo" else "Cambiar fin del tramo",
+                    onClick = { onPick(LocationTarget.END) }, enabled = enabled, fullWidth = true, icon = EcoIcons.Map,
+                )
+                EcoTextAction("Usar mi ubicación como fin", { onRefresh(LocationTarget.END) }, enabled = enabled && !loading)
+            } else {
+                Text("Después podrás marcar el fin con el inicio visible en el mapa.", style = EcoType.bodySm)
+            }
+        } else {
+            EcoSecondaryButton(
+                text = if (start == null) "Marcar punto en el mapa" else "Cambiar punto en el mapa",
+                onClick = { onPick(LocationTarget.POINT) }, enabled = enabled, fullWidth = true, icon = EcoIcons.Map,
+            )
+            EcoTextAction("Usar mi ubicación", { onRefresh(LocationTarget.POINT) }, enabled = enabled && !loading)
+        }
     }
 }
 

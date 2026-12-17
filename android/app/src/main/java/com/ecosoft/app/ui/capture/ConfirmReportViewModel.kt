@@ -19,6 +19,7 @@ import com.ecosoft.app.domain.model.DraftStatus
 import com.ecosoft.app.domain.model.GeoPoint
 import com.ecosoft.app.domain.model.ReportCategory
 import com.ecosoft.app.domain.model.ReportDraft
+import com.ecosoft.app.domain.model.ReportArea
 import com.ecosoft.app.domain.model.Severity
 import com.ecosoft.app.domain.repository.Catalog
 import com.ecosoft.app.domain.repository.CatalogRepository
@@ -39,6 +40,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeoutException
+
+internal enum class LocationTarget { POINT, START, END }
 
 data class ConfirmUiState(
     val loading: Boolean = true,
@@ -61,7 +64,7 @@ data class ConfirmUiState(
         get() = catalog?.categories?.firstOrNull { it.id == draft?.categoryId }
 
     val hasLocation: Boolean
-        get() = CaptureDraftValidator.validateLocation(draft?.latitude, draft?.longitude) == null
+        get() = draft?.let { CaptureDraftValidator.validateArea(it) == null } == true
 
     val canSubmit: Boolean
         get() = draft != null &&
@@ -107,7 +110,7 @@ class ConfirmReportViewModel @Inject constructor(
                 return@launch
             }
             _state.update { it.copy(draft = draft, loading = false) }
-            if (!_state.value.hasLocation) refreshLocation()
+            if (draft.area == ReportArea.POINT && !_state.value.hasLocation) refreshLocation()
             val catalogJob = async { loadCatalog() }
             val labelsJob = async { runLabeling(draft.imagePath) }
             val catalog = catalogJob.await()
@@ -168,8 +171,22 @@ class ConfirmReportViewModel @Inject constructor(
         viewModelScope.launch { loadCatalog() }
     }
 
-    fun refreshLocation() {
-        if (_state.value.draft == null || _state.value.sending) return
+    internal fun selectArea(segment: Boolean) {
+        val draft = _state.value.draft ?: return
+        if (_state.value.sending || segment == (draft.area != ReportArea.POINT)) return
+        locationJob?.cancel()
+        editDraft {
+            it.copy(
+                area = if (segment) ReportArea.SEGMENT_NEEDS_START else ReportArea.POINT,
+                extentEnd = null,
+            )
+        }
+        _state.update { it.copy(locationLoading = false, locationError = null) }
+    }
+
+    internal fun refreshLocation(target: LocationTarget = LocationTarget.POINT) {
+        val draft = _state.value.draft ?: return
+        if (_state.value.sending || !supportsTarget(draft, target)) return
         locationJob?.cancel()
         _state.update { it.copy(locationLoading = true, locationError = null) }
         locationJob = viewModelScope.launch {
@@ -191,41 +208,57 @@ class ConfirmReportViewModel @Inject constructor(
                 }
                 return@launch
             }
-            saveLocation(location.latitude, location.longitude, location.accuracyM)
+            val applied = applyLocation(location, target)
             _state.update {
-                it.copy(location = location, locationLoading = false)
+                it.copy(
+                    location = location,
+                    locationLoading = false,
+                    locationError = if (applied) null else "El fin debe quedar a entre 5 metros y 2 kilómetros del inicio.",
+                )
             }
         }
     }
 
-    fun selectLocation(latitude: Double, longitude: Double) {
-        if (_state.value.sending || CaptureDraftValidator.validateLocation(latitude, longitude) != null) return
+    internal fun selectLocation(latitude: Double, longitude: Double, target: LocationTarget = LocationTarget.POINT): Boolean {
+        if (CaptureDraftValidator.validateLocation(latitude, longitude) != null) return false
         locationJob?.cancel()
-        saveLocation(latitude, longitude, accuracyM = null)
+        val applied = applyLocation(GeoPoint(latitude, longitude, null, 0), target)
         _state.update {
-            it.copy(location = null, locationLoading = false, locationError = null)
+            it.copy(locationLoading = false, locationError = null)
         }
+        return applied
     }
 
-    private fun saveLocation(latitude: Double, longitude: Double, accuracyM: Float?) {
-        editDraft { it.copy(latitude = latitude, longitude = longitude, accuracyM = accuracyM, extentEnd = null) }
-    }
-
-    fun selectExtentEnd(latitude: Double, longitude: Double): Boolean {
+    private fun applyLocation(point: GeoPoint, target: LocationTarget): Boolean {
         val draft = _state.value.draft ?: return false
-        val startLatitude = draft.latitude ?: return false
-        val startLongitude = draft.longitude ?: return false
-        if (_state.value.sending || CaptureDraftValidator.validateLocation(latitude, longitude) != null) return false
-        val start = org.osmdroid.util.GeoPoint(startLatitude, startLongitude)
-        val end = org.osmdroid.util.GeoPoint(latitude, longitude)
-        if (start.distanceToAsDouble(end) !in 5.0..2_000.0) return false
-        locationJob?.cancel()
-        editDraft { it.copy(extentEnd = GeoPoint(latitude, longitude, null, 0)) }
-        _state.update { it.copy(locationLoading = false) }
+        if (_state.value.sending || !supportsTarget(draft, target)) return false
+        if (target == LocationTarget.END) {
+            val start = GeoPoint(draft.latitude ?: return false, draft.longitude ?: return false, null, 0)
+            if (!validSegment(start, point)) return false
+            editDraft { it.copy(extentEnd = point) }
+        } else {
+            editDraft {
+                it.copy(
+                    latitude = point.latitude,
+                    longitude = point.longitude,
+                    accuracyM = point.accuracyM,
+                    area = if (target == LocationTarget.START) ReportArea.SEGMENT else ReportArea.POINT,
+                    extentEnd = it.extentEnd?.takeIf { end -> target == LocationTarget.START && validSegment(point, end) },
+                )
+            }
+        }
         return true
     }
 
-    fun clearExtent() = editDraft { it.copy(extentEnd = null) }
+    private fun supportsTarget(draft: ReportDraft, target: LocationTarget): Boolean = when (target) {
+        LocationTarget.POINT -> draft.area == ReportArea.POINT
+        LocationTarget.START -> draft.area != ReportArea.POINT
+        LocationTarget.END -> draft.area == ReportArea.SEGMENT
+    }
+
+    private fun validSegment(start: GeoPoint, end: GeoPoint): Boolean =
+        org.osmdroid.util.GeoPoint(start.latitude, start.longitude)
+            .distanceToAsDouble(org.osmdroid.util.GeoPoint(end.latitude, end.longitude)) in 5.0..2_000.0
 
     fun selectCategory(category: ReportCategory) {
         editDraft {
