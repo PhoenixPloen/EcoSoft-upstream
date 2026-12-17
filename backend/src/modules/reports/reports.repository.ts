@@ -44,6 +44,7 @@ export interface ReportListFilter {
   readonly page: number;
   readonly pageSize: number;
   readonly viewerId: string;
+  readonly districtCode?: string;
 }
 
 export interface ReportListResult {
@@ -359,6 +360,13 @@ function buildWhere(filter: ReportListFilter): WhereClause {
     return `$${params.length}`;
   };
 
+  if (filter.districtCode !== undefined) {
+    clauses.push(
+      'EXISTS (SELECT 1 FROM municipal_districts d WHERE d.code = ' +
+        add(filter.districtCode) +
+        ' AND ST_Intersects(d.boundary,r.footprint::geometry))',
+    );
+  }
   if (filter.bbox !== undefined) {
     const { minLng, minLat, maxLng, maxLat } = filter.bbox;
     clauses.push(

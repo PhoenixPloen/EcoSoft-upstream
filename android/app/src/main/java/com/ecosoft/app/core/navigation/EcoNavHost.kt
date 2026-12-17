@@ -33,6 +33,7 @@ import com.ecosoft.app.ui.home.HomeScreen
 import com.ecosoft.app.ui.info.InfoScreen
 import com.ecosoft.app.ui.map.MapScreen
 import com.ecosoft.app.ui.municipal.MunicipalInboxScreen
+import com.ecosoft.app.ui.municipal.MunicipalTerritoryScreen
 import com.ecosoft.app.ui.municipal.MunicipalReportDetailScreen
 import com.ecosoft.app.ui.notifications.NotificationsScreen
 import com.ecosoft.app.ui.zones.ZonesScreen
@@ -268,8 +269,8 @@ fun EcoNavHost() {
                     onSelect = onTabSelect,
                     onOpenPrivacy = { navController.navigate(Destinations.PRIVACY) },
                     onOpenRewards = { navController.navigate(Destinations.MUNICIPAL_REWARDS) },
-                    onOpenZones = {
-                        navController.navigate(Destinations.ZONES) { launchSingleTop = true }
+                    onOpenTerritory = {
+                        navController.navigate(Destinations.TERRITORY) { launchSingleTop = true }
                     },
                     onOpenInfo = { section ->
                         navController.navigate(Destinations.info(section)) { launchSingleTop = true }
@@ -471,6 +472,25 @@ fun EcoNavHost() {
 
         composable(Destinations.ZONES) {
             ZonesScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Destinations.TERRITORY) {
+            MunicipalTerritoryScreen(
+                onBack = { navController.popBackStack() },
+                onZones = { district ->
+                    navController.navigate(Destinations.districtZones(district.latitude, district.longitude))
+                },
+            )
+        }
+        composable(Destinations.DISTRICT_ZONES) { entry ->
+            val latitude = entry.arguments?.getString("latitude")?.toDoubleOrNull()
+            val longitude = entry.arguments?.getString("longitude")?.toDoubleOrNull()
+            if (latitude != null && longitude != null) {
+                ZonesScreen(
+                    onBack = { navController.popBackStack() },
+                    centerLatitude = latitude,
+                    centerLongitude = longitude,
+                )
+            }
         }
 
         composable(

@@ -661,3 +661,19 @@ No secrets are required; all values are CI-only dummies.
   `requireRole` from `src/modules/auth/middleware.ts`; the emitted access
   tokens (`aud=ecosoft-android`) are the contract. D3 modules are injected into
   `createApp({ reports: … })`; the priority worker belongs to `server.ts`.
+
+### Cobertura distrital y gestión territorial
+
+Las migraciones 020 a 023 agregan un directorio de 13 distritos de Lima y Callao con límites censales referenciales, siete tipos de residuo y zonas sensibles de OpenStreetMap. Los datos no representan un convenio con las municipalidades. La cobertura cartográfica es parcial y se conserva la atribución a las fuentes. Las zonas importadas conservan su identificador OSM.
+
+Dentro de **Perfil → Gestión territorial**, el personal puede abrir el mapa de zonas sensibles y añadir o editar lugares de reciclaje con ubicación y categorías admitidas. El servidor restringe la bandeja priorizada, los cambios de estado y la gestión de zonas y estaciones a la jurisdicción de las cuentas asignadas. Los reportes de tramo se consideran dentro de un distrito cuando su geometría intersecta su límite cartográfico. Los registros de instalaciones se comprueban por su ubicación. Las cuentas municipales previas mantienen su acceso hasta que se les asigna un distrito.
+
+Solo un operador con acceso de administración de la base puede provisionar otra cuenta con el comando de abajo. La contraseña se lee de la variable de entorno `ECOSOFT_NEW_MUNICIPAL_PASSWORD` y se guarda como hash. Una cuenta ciudadana anterior no se transforma al usar este comando.
+
+```powershell
+npm run db:add-municipal -- 150121 correo@dominio.institucional "Nombre de la cuenta"
+```
+
+Aplica primero `npm run db:migrate`. La aplicación utiliza el catálogo de la API al conectarse y contiene una copia de las 19 opciones para preparar borradores sin conexión. Los identificadores de las 12 categorías anteriores se mantuvieron.
+
+[Cartografía distrital de referencia](https://geoservidorperu.minam.gob.pe/arcgis/rest/services/Servicios_Riesgos_DGCCD/Limite_Distrital/MapServer/0) · [Datos de OpenStreetMap y licencia ODbL](https://www.openstreetmap.org/copyright).

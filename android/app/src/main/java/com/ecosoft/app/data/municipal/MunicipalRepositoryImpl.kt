@@ -77,6 +77,10 @@ class MunicipalRepositoryImpl @Inject constructor(
         body.toReportDetail(::mediaUrl)
     }
 
+    override suspend fun assignedDistrictName(): String? = withErrorMapping {
+        requireBody(api.districts()).singleOrNull()?.municipality
+    }
+
     override suspend fun zones(): List<SensitiveZone> = withErrorMapping {
         requireBody(api.zones()).map { it.toDomain() }
     }

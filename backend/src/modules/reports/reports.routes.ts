@@ -5,6 +5,12 @@ import { AppError } from '../../lib/http-error.js';
 import type { Logger } from '../../lib/logger.js';
 import { parseRequest } from '../../lib/validation.js';
 import { createRequireAuth, requireRole } from '../auth/middleware.js';
+import {
+  assertDistrictPoint,
+  assertDistrictResource,
+  districtContainsResource,
+  listMunicipalDistricts,
+} from '../municipal/districts.js';
 import type { UsersRepository } from '../auth/users.repository.js';
 import type { CatalogService } from '../catalog/catalog.service.js';
 import type { MediaService, UploadsService } from './media.service.js';
@@ -288,6 +294,9 @@ export function createReportsRouter(deps: ReportsRouterDeps): Router {
       page: query.page,
       pageSize: query.pageSize,
       viewerId: viewer.userId,
+      ...(req.authUser?.municipalDistrictCode === undefined
+        ? {}
+        : { districtCode: req.authUser.municipalDistrictCode }),
     };
 
     const [result, counts] = await Promise.all([
@@ -342,6 +351,7 @@ export function createReportsRouter(deps: ReportsRouterDeps): Router {
 
   router.get('/reports/:id/history', requireAuth, async (req, res) => {
     const id = idParam(req);
+    await assertDistrictResource(req.authUser?.municipalDistrictCode, 'report', id);
     const history = await deps.reports.getHistory(id, viewerOf(req));
     res.status(200).json(history.map(serializeHistoryEntry));
   });
@@ -350,10 +360,16 @@ export function createReportsRouter(deps: ReportsRouterDeps): Router {
     const id = idParam(req);
     const viewer = viewerOf(req);
     const report = await deps.reports.get(id);
-    const detail = serializeReportDetail(report, viewer, deps.config.priority);
+    const inDistrict = await districtContainsResource(
+      req.authUser?.municipalDistrictCode,
+      'report',
+      id,
+    );
+    const detailViewer = inDistrict ? viewer : { ...viewer, isMunicipal: false };
+    const detail = serializeReportDetail(report, detailViewer, deps.config.priority);
 
-    if (viewer.isMunicipal || viewer.userId === report.userId) {
-      const history = await deps.reports.getHistory(id, viewer);
+    if (detailViewer.isMunicipal || viewer.userId === report.userId) {
+      const history = await deps.reports.getHistory(id, detailViewer);
       res.status(200).json({
         ...detail,
         statusHistory: history.map(serializeHistoryEntry),
@@ -378,6 +394,7 @@ export function createReportsRouter(deps: ReportsRouterDeps): Router {
     const id = idParam(req);
     const body = parseRequest(ChangeStatusRequestSchema, req.body);
     const viewer = viewerOf(req);
+    await assertDistrictResource(req.authUser?.municipalDistrictCode, 'report', id);
     const outcome = await deps.reports.changeStatus(id, viewer.userId, {
       status: body.status,
       ...(body.expectedStatus === undefined ? {} : { expectedStatus: body.expectedStatus }),
@@ -393,6 +410,10 @@ export function createReportsRouter(deps: ReportsRouterDeps): Router {
   // -------------------------------------------------------------------------
   // Zones
   // -------------------------------------------------------------------------
+
+  router.get('/municipal-districts', ...municipal, async (req, res) => {
+    res.status(200).json(await listMunicipalDistricts(req.authUser?.municipalDistrictCode));
+  });
 
   router.get('/zones', requireAuth, async (req, res) => {
     const query = parseRequest(ZonesQuerySchema, req.query);
@@ -415,6 +436,11 @@ export function createReportsRouter(deps: ReportsRouterDeps): Router {
       );
     }
     const body = parseRequest(CreateZoneRequestSchema, req.body);
+    await assertDistrictPoint(
+      req.authUser?.municipalDistrictCode,
+      body.center.latitude,
+      body.center.longitude,
+    );
     const zone = await deps.zones.create(actorId(req), {
       name: body.name,
       type: body.type,
@@ -438,6 +464,11 @@ export function createReportsRouter(deps: ReportsRouterDeps): Router {
     ) {
       throw fieldError('body', 'at least one of name, type, center or radiusM is required');
     }
+    const district = req.authUser?.municipalDistrictCode;
+    await assertDistrictResource(district, 'zone', id);
+    if (body.center !== undefined) {
+      await assertDistrictPoint(district, body.center.latitude, body.center.longitude);
+    }
     const zone = await deps.zones.update(id, {
       ...(body.name === undefined ? {} : { name: body.name }),
       ...(body.type === undefined ? {} : { type: body.type }),
@@ -453,6 +484,7 @@ export function createReportsRouter(deps: ReportsRouterDeps): Router {
   router.delete('/zones/:id', requireAuth, requireRole('municipal'), async (req, res) => {
     const startedAt = Date.now();
     const id = idParam(req);
+    await assertDistrictResource(req.authUser?.municipalDistrictCode, 'zone', id);
     const zone = await deps.zones.remove(id);
     deps.logger.info({ zoneId: id, durationMs: Date.now() - startedAt }, 'zone soft-deleted');
     res.status(200).json(zone);

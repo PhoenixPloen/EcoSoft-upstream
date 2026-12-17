@@ -20,7 +20,10 @@ object Destinations {
     const val MUNICIPAL_MAP = "municipal/map"
     const val MUNICIPAL_PROFILE = "municipal/profile"
     const val MUNICIPAL_REPORT_DETAIL = "municipal/reports/{reportId}"
+    const val TERRITORY = "municipal/territory"
     const val ZONES = "municipal/zones"
+    const val DISTRICT_ZONES = "municipal/zones/{latitude}/{longitude}"
+    fun districtZones(latitude: Double, longitude: Double) = "municipal/zones/$latitude/$longitude"
 
     const val MY_REPORTS = "reports/mine"
     const val REWARDS = "citizen/rewards"

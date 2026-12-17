@@ -31,6 +31,7 @@ data class InboxUiState(
     val filters: MunicipalFilters = MunicipalFilters(),
     val categories: List<ReportCategory> = emptyList(),
     val zones: List<SensitiveZone> = emptyList(),
+    val municipality: String? = null,
     val loading: Boolean = true,
     val loadingMore: Boolean = false,
     val page: Int = 0,
@@ -61,9 +62,10 @@ class MunicipalInboxViewModel @Inject constructor(
         viewModelScope.launch {
             val zones = runCatching { repository.zones() }.getOrNull().orEmpty()
                 .filter(SensitiveZone::isActive)
-            _state.update { it.copy(zones = zones) }
+            val municipality = runCatching { repository.assignedDistrictName() }.getOrNull()
+            _state.update { it.copy(zones = zones, municipality = municipality) }
             val pilot = zones.firstOrNull(SensitiveZone::isSanMarcosPilot)
-            if (pilot != null && !savedState.contains(KEY_STATUSES)) {
+            if (municipality == null && pilot != null && !savedState.contains(KEY_STATUSES)) {
                 applyFilters(_state.value.filters.copy(zoneId = pilot.id))
             }
         }

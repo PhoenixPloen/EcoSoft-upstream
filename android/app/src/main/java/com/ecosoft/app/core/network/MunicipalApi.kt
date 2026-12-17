@@ -3,6 +3,7 @@ package com.ecosoft.app.core.network
 import com.ecosoft.app.core.network.dto.ChangeStatusRequest
 import com.ecosoft.app.core.network.dto.CreateZoneRequest
 import com.ecosoft.app.core.network.dto.PrioritizedInboxDto
+import com.ecosoft.app.core.network.dto.MunicipalDistrict
 import com.ecosoft.app.core.network.dto.ReportDetailDto
 import com.ecosoft.app.core.network.dto.UpdateZoneRequest
 import com.ecosoft.app.core.network.dto.ZoneDto
@@ -35,6 +36,9 @@ interface MunicipalApi {
         @Path("id") reportId: String,
         @Body body: ChangeStatusRequest,
     ): Response<ReportDetailDto>
+
+    @GET("municipal-districts")
+    suspend fun districts(): Response<List<MunicipalDistrict>>
 
     @GET("zones")
     suspend fun zones(): Response<List<ZoneDto>>
