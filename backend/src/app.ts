@@ -32,6 +32,10 @@ import { createHealthRouter } from './modules/health/health.routes.js';
 import { buildOpenApiDocument } from './modules/openapi/document.js';
 import { createReportsModule, type ReportsDependencies } from './modules/reports/index.js';
 import {
+  createRecyclingPointsModule,
+  type RecyclingPointsDependencies,
+} from './modules/recycling-points/index.js';
+import {
   createNotificationsRouter,
   type NotificationsRouterDeps,
 } from './modules/notifications/notifications.routes.js';
@@ -88,6 +92,11 @@ export interface AppDependencies {
     readonly router?: Router;
     readonly repository?: NotificationsRepository;
   };
+  /**
+   * Recycling-points wiring. Omitted parts default to the PostgreSQL-backed
+   * service; hermetic tests inject a fake service or the whole router.
+   */
+  recyclingPoints?: RecyclingPointsDependencies;
 }
 
 /** JSON body limit enforced for every request. */
@@ -272,6 +281,17 @@ export function createApp(deps: AppDependencies = {}): Express {
   app.use('/v1', deps.notifications?.router ?? createNotificationsRouter(notifications));
   app.use('/v1', createRewardsRouter({ users, jwtSecret: config.jwtSecret }));
   app.use('/v1', createAssistantRouter({ users, jwtSecret: config.jwtSecret }, logger));
+
+  // Recycling points are informational only: no worker or priority job starts here.
+  app.use(
+    '/v1',
+    createRecyclingPointsModule({
+      users,
+      jwtSecret: config.jwtSecret,
+      logger,
+      dependencies: deps.recyclingPoints,
+    }),
+  );
 
   if (deps.extraRoutes !== undefined) {
     app.use(deps.extraRoutes);

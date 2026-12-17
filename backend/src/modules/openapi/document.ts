@@ -6,6 +6,7 @@ import { API_TAGS, registry } from './registry.js';
 import '../auth/auth.schemas.js';
 import '../auth/recovery.routes.js';
 import '../reports/reports.schemas.js';
+import '../recycling-points/recycling-points.schemas.js';
 import '../rewards/rewards.routes.js';
 
 export const API_VERSION = '0.1.0';

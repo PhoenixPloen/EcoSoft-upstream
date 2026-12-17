@@ -153,6 +153,11 @@ export const API_TAGS = [
       'Presigned uploads and the authenticated image proxy. Images are civic evidence visible to any authenticated user; notes and history stay private (D3).',
   },
   {
+    name: 'recycling-points',
+    description:
+      'Municipal recycling points with catalog-based accepted materials. Read-only for citizens and without any effect on report priority.',
+  },
+  {
     name: 'notifications',
     description:
       'Device tokens for FCM, the in-app notification inbox and unread counts (D8). Push delivery is best-effort: the inbox is authoritative.',

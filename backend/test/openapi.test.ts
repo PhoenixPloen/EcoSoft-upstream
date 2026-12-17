@@ -104,6 +104,8 @@ describe('OpenAPI document', () => {
         '/v1/reports/{id}/status',
         '/v1/zones',
         '/v1/zones/{id}',
+        '/v1/recycling-points',
+        '/v1/recycling-points/{id}',
         '/v1/media/{key}',
       ]),
     );
@@ -131,8 +133,35 @@ describe('OpenAPI document', () => {
         'ChangeStatusRequest',
         'Zone',
         'CreateZoneRequest',
+        'RecyclingPoint',
+        'RecyclingPointLocation',
+        'CreateRecyclingPointRequest',
+        'UpdateRecyclingPointRequest',
       ]),
     );
+  });
+
+  it('documents the recycling-points surface with problem responses', () => {
+    const document = buildOpenApiDocument(buildTestConfig());
+
+    expect(document.tags?.some((tag) => tag.name === 'recycling-points')).toBe(true);
+    expect(Object.keys(document.paths ?? {})).toEqual(
+      expect.arrayContaining(['/v1/recycling-points', '/v1/recycling-points/{id}']),
+    );
+    const collection = document.paths?.['/v1/recycling-points'];
+    const item = document.paths?.['/v1/recycling-points/{id}'];
+    for (const responses of [collection?.get?.responses, collection?.post?.responses]) {
+      for (const status of ['401', '403', '404', '422', '500']) {
+        expect(responses).toHaveProperty(status);
+      }
+    }
+    for (const responses of [item?.patch?.responses, item?.delete?.responses]) {
+      for (const status of ['401', '403', '404', '422', '500']) {
+        expect(responses).toHaveProperty(status);
+      }
+    }
+    expect(collection?.post?.responses).toHaveProperty('201');
+    expect(item?.delete?.responses).toHaveProperty('200');
   });
 });
 

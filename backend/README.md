@@ -154,28 +154,31 @@ the allowlist only governs browser clients.
 
 ## Endpoints
 
-| Endpoint                        | Purpose                                                                                                                                 |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /healthz`                  | Liveness. Always `200 { "status": "ok" }` while the process runs.                                                                       |
-| `GET /readyz`                   | Readiness. `200` when PostgreSQL and storage respond, `503` otherwise. Includes per-component `status` and `latencyMs`.                 |
-| `GET /openapi.json`             | Generated OpenAPI 3.1 document.                                                                                                         |
-| `GET /docs`                     | Scalar API reference. Assets are served locally from the npm package: **no CDN**.                                                       |
-| `POST /v1/auth/*`               | D2 authentication: `register`, `login`, `google`, `refresh`, `logout` (see below).                                                      |
-| `GET/PATCH /v1/me`              | D2 profile shell.                                                                                                                       |
-| `GET /v1/admin/ping`            | Kept for D2 compatibility: municipal-role authorization probe.                                                                          |
-| `GET /v1/categories`            | D3 catalog: 12 active categories with stream, examples, `typeWeight`, `referencePriority` and `handlingNote`.                           |
-| `GET /v1/streams`               | D3 catalog: 5 normative streams (DL 1278 / NTP 900.058:2019).                                                                           |
-| `POST /v1/uploads`              | D3 presigned upload (citizen). 5-minute PUT URL, JPEG/PNG/WebP ≤ 8 MB, key `reports/{userId}/{uuid}.{ext}`.                             |
-| `POST /v1/reports`              | D3 create report (citizen). Sanitizes the image, clusters, computes priority transactionally, writes history. 200 on idempotent replay. |
-| `GET /v1/reports`               | D3 map/list with bbox, priority, status, category, stream, dates, mine, sort and pagination. Max 500 map rows.                          |
-| `GET /v1/reports/mine`          | D3 own reports (forced `mine=true`, recent order).                                                                                      |
-| `GET /v1/reports/{id}`          | D3 detail. Notes/history only for the owner or municipal.                                                                               |
-| `GET /v1/reports/{id}/history`  | D3 status timeline (owner or municipal).                                                                                                |
-| `PATCH /v1/reports/{id}/status` | D3 audited status change (municipal). 409 on stale `expectedStatus`, 422 on invalid transition.                                         |
-| `GET /v1/zones`                 | D3 active sensitive zones (`bbox` or `near=lat,lng,radiusM`).                                                                           |
-| `POST /v1/zones`                | D3 create zone (municipal); weight derived from type; queues `zone_recompute`.                                                          |
-| `PATCH/DELETE /v1/zones/{id}`   | D3 update/soft-delete (municipal); geometry/type changes queue recomputation.                                                           |
-| `GET /v1/media/{key}`           | D3 authenticated image proxy under `reports/`, ETag + `Cache-Control: private, max-age=86400`.                                          |
+| Endpoint                                 | Purpose                                                                                                                                 |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /healthz`                           | Liveness. Always `200 { "status": "ok" }` while the process runs.                                                                       |
+| `GET /readyz`                            | Readiness. `200` when PostgreSQL and storage respond, `503` otherwise. Includes per-component `status` and `latencyMs`.                 |
+| `GET /openapi.json`                      | Generated OpenAPI 3.1 document.                                                                                                         |
+| `GET /docs`                              | Scalar API reference. Assets are served locally from the npm package: **no CDN**.                                                       |
+| `POST /v1/auth/*`                        | D2 authentication: `register`, `login`, `google`, `refresh`, `logout` (see below).                                                      |
+| `GET/PATCH /v1/me`                       | D2 profile shell.                                                                                                                       |
+| `GET /v1/admin/ping`                     | Kept for D2 compatibility: municipal-role authorization probe.                                                                          |
+| `GET /v1/categories`                     | D3 catalog: 12 active categories with stream, examples, `typeWeight`, `referencePriority` and `handlingNote`.                           |
+| `GET /v1/streams`                        | D3 catalog: 5 normative streams (DL 1278 / NTP 900.058:2019).                                                                           |
+| `POST /v1/uploads`                       | D3 presigned upload (citizen). 5-minute PUT URL, JPEG/PNG/WebP ≤ 8 MB, key `reports/{userId}/{uuid}.{ext}`.                             |
+| `POST /v1/reports`                       | D3 create report (citizen). Sanitizes the image, clusters, computes priority transactionally, writes history. 200 on idempotent replay. |
+| `GET /v1/reports`                        | D3 map/list with bbox, priority, status, category, stream, dates, mine, sort and pagination. Max 500 map rows.                          |
+| `GET /v1/reports/mine`                   | D3 own reports (forced `mine=true`, recent order).                                                                                      |
+| `GET /v1/reports/{id}`                   | D3 detail. Notes/history only for the owner or municipal.                                                                               |
+| `GET /v1/reports/{id}/history`           | D3 status timeline (owner or municipal).                                                                                                |
+| `PATCH /v1/reports/{id}/status`          | D3 audited status change (municipal). 409 on stale `expectedStatus`, 422 on invalid transition.                                         |
+| `GET /v1/zones`                          | D3 active sensitive zones (`bbox` or `near=lat,lng,radiusM`).                                                                           |
+| `POST /v1/zones`                         | D3 create zone (municipal); weight derived from type; queues `zone_recompute`.                                                          |
+| `PATCH/DELETE /v1/zones/{id}`            | D3 update/soft-delete (municipal); geometry/type changes queue recomputation.                                                           |
+| `GET /v1/recycling-points`               | Active recycling points (`bbox`, `near=lat,lng,radiusM`, `stream`, `categoryId`). Any authenticated role.                               |
+| `POST /v1/recycling-points`              | Create point (municipal). Materials reference catalog stream codes and category IDs.                                                    |
+| `PATCH/DELETE /v1/recycling-points/{id}` | Update/soft-delete point (municipal). No priority recomputation.                                                                        |
+| `GET /v1/media/{key}`                    | D3 authenticated image proxy under `reports/`, ETag + `Cache-Control: private, max-age=86400`.                                          |
 
 Every response carries `X-Request-Id`. A caller-supplied value is echoed only if it
 matches `[A-Za-z0-9._:-]{1,128}`; otherwise a UUID v4 is generated.
@@ -190,7 +193,8 @@ Errors are RFC 9457 problem documents with
 `INVALID_IMAGE_KEY` (400), `IMAGE_NOT_FOUND` (404), `INVALID_IMAGE` (422),
 `CATEGORY_INACTIVE` (422), `STATUS_CONFLICT` (409), `INVALID_TRANSITION` (422),
 `ZONE_NOT_FOUND` (404), `UPLOAD_TOO_LARGE` (413) and
-`UNSUPPORTED_MEDIA_TYPE` (415). Stack traces are logged but never returned.
+`UNSUPPORTED_MEDIA_TYPE` (415). Recycling points add
+`RECYCLING_POINT_NOT_FOUND` (404). Stack traces are logged but never returned.
 JSON bodies are limited to 1 MB (images never pass through JSON: they are PUT
 directly to object storage with a presigned URL).
 
@@ -404,6 +408,21 @@ SQL inputs live in `priority.repository.ts` (GiST distance/count queries).
 - `priority_jobs` uses `FOR UPDATE SKIP LOCKED`, 3 attempts, `affected_count`
   and error text. Integration tests drain it deterministically with
   `runPriorityJobsTick()`.
+
+### Recycling points
+
+Physical collection points are municipal-managed and readable by any
+authenticated user. Each point stores a `geography(Point,4326)` location, a type
+(`contenedor`, `centro_acopio`, `punto_movil`), optional `address` and `schedule`,
+and `acceptedStreams` (waste-stream codes) plus `acceptedCategoryIds` (catalog
+category IDs). At least one material is required; category IDs are validated
+against active catalog rows in the same transaction. Reads support `bbox`,
+`near`, `stream` and `categoryId`; writes are restricted to `municipal` (and
+`admin`) and use logical deletion (`isActive=false`).
+
+Unlike sensitive zones, recycling points are informational: they never feed the
+priority formula, enqueue `priority_jobs` or require `db:recompute`. The module
+is `src/modules/recycling-points/` and its table is created by migration 013.
 
 ### Media access
 

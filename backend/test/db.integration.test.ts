@@ -64,6 +64,7 @@ describeDb('database migrations and seed (integration)', () => {
       '010_reward_product_images.sql',
       '011_clarify_electronics_guidance.sql',
       '012_report_media.sql',
+      '013_recycling_points.sql',
     ]);
     for (const row of migrations.rows) {
       expect(row.checksum).toMatch(/^[0-9a-f]{64}$/);
@@ -93,12 +94,16 @@ describeDb('database migrations and seed (integration)', () => {
     const zones = await query<{ count: number }>(
       'SELECT count(*)::int AS count FROM sensitive_zones',
     );
+    const recyclingPoints = await query<{ count: number }>(
+      'SELECT count(*)::int AS count FROM recycling_points',
+    );
     const reports = await query<{ count: number }>('SELECT count(*)::int AS count FROM reports');
 
     expect(streams.rows[0]?.count).toBe(5);
     expect(categories.rows[0]?.count).toBe(12);
     expect(users.rows[0]?.count).toBe(2);
     expect(zones.rows[0]?.count).toBe(3);
+    expect(recyclingPoints.rows[0]?.count).toBe(3);
     expect(reports.rows[0]?.count).toBe(12);
 
     const catalog = await query<{
@@ -780,6 +785,118 @@ describeDb('D3 reports, media, priority and zones (integration)', () => {
 
     await query(`UPDATE categories SET type_weight = 20 WHERE slug = 'papel'`);
     await recomputeActiveReports({ categorySlug: 'papel' });
+  }, 60_000);
+
+  it('filters recycling points with PostGIS and array containment', async () => {
+    const at = { latitude: 4.62, longitude: -74.22 };
+    const created = await request(app)
+      .post('/v1/recycling-points')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Punto de reciclaje integral',
+        type: 'centro_acopio',
+        location: at,
+        address: 'Cra. 1 # 2-3',
+        schedule: 'Lun–Vie 8:00–18:00',
+        acceptedStreams: ['aprovechable', 'aprovechable'],
+        acceptedCategoryIds: [8, 8, 9],
+      })
+      .expect(201);
+    expect(created.body.acceptedStreams).toEqual(['aprovechable']);
+    expect(created.body.acceptedCategoryIds).toEqual([8, 9]);
+
+    const elsewhere = await request(app)
+      .post('/v1/recycling-points')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Punto móvil del norte',
+        type: 'punto_movil',
+        location: { latitude: 4.4, longitude: -74.4 },
+        acceptedStreams: ['organico'],
+        acceptedCategoryIds: [6],
+      })
+      .expect(201);
+
+    const indexes = await query<{ indexname: string }>(
+      `SELECT i.relname AS indexname FROM pg_index ix
+       JOIN pg_class i ON i.oid = ix.indexrelid
+       JOIN pg_class t ON t.oid = ix.indrelid
+       WHERE t.relname = 'recycling_points'`,
+    );
+    expect(indexes.rows.map((row) => row.indexname)).toEqual(
+      expect.arrayContaining([
+        'recycling_points_location_gix',
+        'recycling_points_active_idx',
+        'recycling_points_streams_gin',
+        'recycling_points_categories_gin',
+      ]),
+    );
+
+    const ids = (body: unknown): string[] => (body as { id: string }[]).map((point) => point.id);
+    const headers = { Authorization: `Bearer ${citizenToken}` };
+
+    const all = await request(app).get('/v1/recycling-points').set(headers).expect(200);
+    expect(ids(all.body)).toContain(created.body.id);
+
+    const inBbox = await request(app)
+      .get('/v1/recycling-points?bbox=-74.23,4.61,-74.21,4.63')
+      .set(headers)
+      .expect(200);
+    expect(ids(inBbox.body)).toEqual([created.body.id]);
+
+    const near = await request(app)
+      .get('/v1/recycling-points?near=4.62,-74.22,100')
+      .set(headers)
+      .expect(200);
+    expect(ids(near.body)).toEqual([created.body.id]);
+
+    const materials = await request(app)
+      .get('/v1/recycling-points?stream=aprovechable&categoryId=9')
+      .set(headers)
+      .expect(200);
+    expect(ids(materials.body)).toContain(created.body.id);
+    expect(ids(materials.body)).not.toContain(elsewhere.body.id);
+
+    const mismatch = await request(app)
+      .get('/v1/recycling-points?stream=organico&categoryId=9')
+      .set(headers)
+      .expect(200);
+    expect(ids(mismatch.body)).not.toContain(created.body.id);
+    expect(ids(mismatch.body)).not.toContain(elsewhere.body.id);
+
+    const inactiveCategory = await request(app)
+      .post('/v1/recycling-points')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Punto con categoría inexistente',
+        type: 'contenedor',
+        location: at,
+        acceptedStreams: ['aprovechable'],
+        acceptedCategoryIds: [99_999],
+      })
+      .expect(422);
+    expect(inactiveCategory.body.code).toBe('VALIDATION_ERROR');
+    expect(inactiveCategory.body.errors).toEqual([
+      expect.objectContaining({ path: 'acceptedCategoryIds' }),
+    ]);
+
+    const deleted = await request(app)
+      .delete(`/v1/recycling-points/${created.body.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(deleted.body.isActive).toBe(false);
+
+    const afterDelete = await request(app)
+      .get('/v1/recycling-points?bbox=-74.23,4.61,-74.21,4.63')
+      .set(headers)
+      .expect(200);
+    expect(ids(afterDelete.body)).not.toContain(created.body.id);
+
+    const missing = await request(app)
+      .delete(`/v1/recycling-points/${randomUUID()}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(404);
+    expect(missing.body.code).toBe('RECYCLING_POINT_NOT_FOUND');
   }, 60_000);
 });
 

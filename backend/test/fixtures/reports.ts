@@ -29,6 +29,16 @@ import type { PriorityBreakdown } from '../../src/modules/priority/priority.serv
 import type { UploadTarget } from '../../src/modules/reports/storage.service.js';
 import type { ZonesService } from '../../src/modules/zones/zones.service.js';
 import type { ZoneRecord } from '../../src/modules/reports/types.js';
+import type {
+  RecyclingPointListFilter,
+  RecyclingPointRecord,
+} from '../../src/modules/recycling-points/recycling-points.repository.js';
+import {
+  serializeRecyclingPoint,
+  type CreateRecyclingPointCommand,
+  type RecyclingPointsService,
+  type UpdateRecyclingPointCommand,
+} from '../../src/modules/recycling-points/recycling-points.service.js';
 import { buildTestConfig } from './config.js';
 
 /** Shared hermetic fixtures for the D3 HTTP suites (no DB, no network). */
@@ -435,6 +445,94 @@ export class FakeZonesService implements ZonesService {
   }
 }
 
+export function sampleRecyclingPointRecord(
+  overrides: Partial<RecyclingPointRecord> = {},
+): RecyclingPointRecord {
+  const now = new Date('2026-11-29T21:00:00.000Z');
+  return {
+    id: '22222222-3333-4444-8555-666666666666',
+    name: 'Punto de reciclaje Parque Central',
+    type: 'contenedor',
+    latitude: 4.711,
+    longitude: -74.0721,
+    address: 'Cra. 7 # 22-30',
+    schedule: 'Lun–Vie 8:00–18:00',
+    acceptedStreams: ['aprovechable'],
+    acceptedCategoryIds: [8, 9, 12],
+    isActive: true,
+    createdBy: MUNICIPAL_ID,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+export class FakeRecyclingPointsService implements RecyclingPointsService {
+  listCalls: RecyclingPointListFilter[] = [];
+  createCalls: { userId: string; input: CreateRecyclingPointCommand }[] = [];
+  updateCalls: { id: string; input: UpdateRecyclingPointCommand }[] = [];
+  removeCalls: string[] = [];
+  listImpl?: RecyclingPointsService['list'];
+  createImpl?: RecyclingPointsService['create'];
+  updateImpl?: RecyclingPointsService['update'];
+  removeImpl?: RecyclingPointsService['remove'];
+
+  async list(filter: RecyclingPointListFilter): ReturnType<RecyclingPointsService['list']> {
+    this.listCalls.push(filter);
+    if (this.listImpl !== undefined) return this.listImpl(filter);
+    return [serializeRecyclingPoint(sampleRecyclingPointRecord())];
+  }
+
+  async create(
+    userId: string,
+    input: CreateRecyclingPointCommand,
+  ): ReturnType<RecyclingPointsService['create']> {
+    this.createCalls.push({ userId, input });
+    if (this.createImpl !== undefined) return this.createImpl(userId, input);
+    return serializeRecyclingPoint(
+      sampleRecyclingPointRecord({
+        name: input.name,
+        type: input.type,
+        latitude: input.latitude,
+        longitude: input.longitude,
+        address: input.address ?? null,
+        schedule: input.schedule ?? null,
+        acceptedStreams: input.acceptedStreams,
+        acceptedCategoryIds: input.acceptedCategoryIds,
+      }),
+    );
+  }
+
+  async update(
+    id: string,
+    input: UpdateRecyclingPointCommand,
+  ): ReturnType<RecyclingPointsService['update']> {
+    this.updateCalls.push({ id, input });
+    if (this.updateImpl !== undefined) return this.updateImpl(id, input);
+    return serializeRecyclingPoint(
+      sampleRecyclingPointRecord({
+        id,
+        ...(input.name === undefined ? {} : { name: input.name }),
+        ...(input.type === undefined ? {} : { type: input.type }),
+        ...(input.latitude === undefined ? {} : { latitude: input.latitude }),
+        ...(input.longitude === undefined ? {} : { longitude: input.longitude }),
+        ...(input.address === undefined ? {} : { address: input.address }),
+        ...(input.schedule === undefined ? {} : { schedule: input.schedule }),
+        ...(input.acceptedStreams === undefined ? {} : { acceptedStreams: input.acceptedStreams }),
+        ...(input.acceptedCategoryIds === undefined
+          ? {}
+          : { acceptedCategoryIds: input.acceptedCategoryIds }),
+      }),
+    );
+  }
+
+  async remove(id: string): ReturnType<RecyclingPointsService['remove']> {
+    this.removeCalls.push(id);
+    if (this.removeImpl !== undefined) return this.removeImpl(id);
+    return serializeRecyclingPoint(sampleRecyclingPointRecord({ id, isActive: false }));
+  }
+}
+
 export class FakeMediaService implements MediaService {
   openImpl?: MediaService['open'];
 
@@ -453,6 +551,7 @@ export interface ReportsHarness {
   readonly reports: FakeReportsService;
   readonly zones: FakeZonesService;
   readonly media: FakeMediaService;
+  readonly recyclingPoints: FakeRecyclingPointsService;
   readonly citizenToken: string;
   readonly municipalToken: string;
   readonly adminToken: string;
@@ -461,6 +560,7 @@ export interface ReportsHarness {
 
 export async function buildReportsHarness(
   config: AppConfig = buildTestConfig(),
+  recyclingPoints: FakeRecyclingPointsService = new FakeRecyclingPointsService(),
 ): Promise<ReportsHarness> {
   const users = new FakeUsersRepository();
   users.add({
@@ -501,6 +601,7 @@ export async function buildReportsHarness(
     checkStorage: async () => ({ ok: true, latencyMs: 1 }),
     auth: { users, authRouter: Router() },
     reports: { catalog, uploads, reports, zones, media },
+    recyclingPoints: { service: recyclingPoints },
   });
 
   const [citizenToken, municipalToken, otherCitizenToken, adminToken] = await Promise.all([
@@ -519,6 +620,7 @@ export async function buildReportsHarness(
     reports,
     zones,
     media,
+    recyclingPoints,
     citizenToken,
     municipalToken,
     adminToken,

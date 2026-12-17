@@ -28,6 +28,7 @@ export const ERROR_CODES = [
   'STATUS_CONFLICT',
   'INVALID_TRANSITION',
   'ZONE_NOT_FOUND',
+  'RECYCLING_POINT_NOT_FOUND',
   'UPLOAD_TOO_LARGE',
   'UNSUPPORTED_MEDIA_TYPE',
 ] as const;
@@ -58,6 +59,7 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   STATUS_CONFLICT: 409,
   INVALID_TRANSITION: 422,
   ZONE_NOT_FOUND: 404,
+  RECYCLING_POINT_NOT_FOUND: 404,
   UPLOAD_TOO_LARGE: 413,
   UNSUPPORTED_MEDIA_TYPE: 415,
 };
@@ -86,6 +88,7 @@ const TITLE_BY_CODE: Record<ErrorCode, string> = {
   STATUS_CONFLICT: 'Status conflict',
   INVALID_TRANSITION: 'Invalid transition',
   ZONE_NOT_FOUND: 'Zone not found',
+  RECYCLING_POINT_NOT_FOUND: 'Recycling point not found',
   UPLOAD_TOO_LARGE: 'Upload too large',
   UNSUPPORTED_MEDIA_TYPE: 'Unsupported media type',
 };

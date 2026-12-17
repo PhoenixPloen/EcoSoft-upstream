@@ -306,6 +306,44 @@ const DEMO_ZONES: readonly DemoZoneSeed[] = [
   },
 ];
 
+const DEMO_RECYCLING_POINT_NAME = 'Punto de reciclaje Parque Central (demo)';
+
+interface DemoRecyclingPointSeed {
+  readonly name: string;
+  readonly type: 'contenedor' | 'centro_acopio' | 'punto_movil';
+  readonly latitudeOffset: number;
+  readonly longitudeOffset: number;
+  readonly address: string;
+  readonly schedule: string;
+}
+
+const DEMO_RECYCLING_POINTS: readonly DemoRecyclingPointSeed[] = [
+  {
+    name: DEMO_RECYCLING_POINT_NAME,
+    type: 'contenedor',
+    latitudeOffset: 0.0006,
+    longitudeOffset: 0.0009,
+    address: 'Cra. 7 # 22-30',
+    schedule: 'Lun–Vie 8:00–18:00',
+  },
+  {
+    name: 'Centro de acopio La Esquina (demo)',
+    type: 'centro_acopio',
+    latitudeOffset: -0.001,
+    longitudeOffset: 0.0013,
+    address: 'Cl. 24 # 5-18',
+    schedule: 'Lun–Sáb 9:00–17:00',
+  },
+  {
+    name: 'Punto móvil Plaza Bolívar (demo)',
+    type: 'punto_movil',
+    latitudeOffset: 0.0018,
+    longitudeOffset: -0.0016,
+    address: 'Plaza Bolívar',
+    schedule: 'Mié 10:00–16:00',
+  },
+];
+
 interface DemoReportSeed {
   readonly clientUuid: string;
   readonly categorySlug: string;
@@ -494,6 +532,7 @@ export interface SeedSummary {
   readonly usersCreated: number;
   readonly usersExisting: number;
   readonly demoZonesCreated: number;
+  readonly demoRecyclingPointsCreated: number;
   readonly demoReportsCreated: number;
   readonly demoSeeded: boolean;
 }
@@ -638,7 +677,11 @@ export async function seedDatabase(): Promise<SeedSummary> {
     client.release();
   }
 
-  const demo = await seedDemoData(readSeedCenter(), USERS);
+  const center = readSeedCenter();
+  const demo = await seedDemoData(center, USERS);
+  // Independent marker: an existing database that already has demo zones must
+  // still receive recycling points when this feature is first seeded.
+  const demoRecyclingPointsCreated = await seedDemoRecyclingPoints(center, USERS);
 
   return {
     wasteStreams: WASTE_STREAMS.length,
@@ -646,6 +689,7 @@ export async function seedDatabase(): Promise<SeedSummary> {
     usersCreated,
     usersExisting,
     demoZonesCreated: demo.zonesCreated,
+    demoRecyclingPointsCreated,
     demoReportsCreated: demo.reportsCreated,
     demoSeeded: demo.seeded,
   };
@@ -655,6 +699,48 @@ interface DemoSeedResult {
   readonly seeded: boolean;
   readonly zonesCreated: number;
   readonly reportsCreated: number;
+}
+
+async function seedDemoRecyclingPoints(
+  center: SeedCenter,
+  users: readonly UserSeed[],
+): Promise<number> {
+  const marker = await getPool().query<{ id: string }>(
+    `SELECT id FROM recycling_points WHERE name = $1`,
+    [DEMO_RECYCLING_POINT_NAME],
+  );
+  if (marker.rowCount !== 0) return 0;
+
+  const userRows = await getPool().query<{ id: string; email: string }>(
+    `SELECT id, email FROM users WHERE email = ANY($1)`,
+    [users.map((user) => user.email)],
+  );
+  const municipal = userRows.rows.find((row) => row.email === 'entidad@ecosoft.local');
+  if (municipal === undefined) {
+    throw new Error('Seed users are missing; cannot create demo recycling points');
+  }
+
+  for (const point of DEMO_RECYCLING_POINTS) {
+    await getPool().query(
+      `INSERT INTO recycling_points
+         (name, type, location, address, schedule, accepted_streams,
+          accepted_category_ids, created_by)
+       VALUES ($1, $2, ST_SetSRID(ST_MakePoint($4, $3), 4326)::geography,
+               $5, $6, $7, $8, $9)`,
+      [
+        point.name,
+        point.type,
+        center.latitude + point.latitudeOffset,
+        center.longitude + point.longitudeOffset,
+        point.address,
+        point.schedule,
+        ['aprovechable'],
+        [8, 9, 12],
+        municipal.id,
+      ],
+    );
+  }
+  return DEMO_RECYCLING_POINTS.length;
 }
 
 async function seedDemoData(
@@ -773,7 +859,7 @@ if (isMainModule()) {
           `  categories:    ${summary.categories} upserted`,
           `  users:         ${summary.usersCreated} created, ${summary.usersExisting} already present`,
           summary.demoSeeded
-            ? `  demo:          ${summary.demoZonesCreated} zones and ${summary.demoReportsCreated} reports created`
+            ? `  demo:          ${summary.demoZonesCreated} zones, ${summary.demoRecyclingPointsCreated} recycling points and ${summary.demoReportsCreated} reports created`
             : '  demo:          already present (marker zone found, nothing to do)',
           '  demo accounts: test@ecosoft.local (citizen), entidad@ecosoft.local (municipal)',
         ].join('\n'),
