@@ -11,8 +11,12 @@ import {
   recomputeReportInTx,
 } from '../priority/priority.repository.js';
 import type { PriorityService } from '../priority/priority.service.js';
-import { enqueueStatusNotification } from '../notifications/notifications.repository.js';
-import type { StatusNotificationInput } from '../notifications/notifications.repository.js';
+import {
+  enqueueHazardNotification,
+  enqueueStatusNotification,
+  type HazardNotificationInput,
+  type StatusNotificationInput,
+} from '../notifications/notifications.repository.js';
 import {
   type AiLabel,
   type BBox,
@@ -101,6 +105,7 @@ export interface ReportsTransaction {
   updateStatus(id: string, status: ReportStatus, resolvedAt: Date | null): Promise<void>;
   getHistory(reportId: string): Promise<HistoryRecord[]>;
   enqueueStatusNotification(input: StatusNotificationInput): Promise<void>;
+  enqueueHazardNotification(input: HazardNotificationInput): Promise<void>;
 }
 
 export interface ReportsRepository {
@@ -560,6 +565,9 @@ export class PgReportsRepository implements ReportsRepository {
         getHistory: (reportId) => this.readHistory(client, reportId),
         enqueueStatusNotification: async (input) => {
           await enqueueStatusNotification(client, input);
+        },
+        enqueueHazardNotification: async (input) => {
+          await enqueueHazardNotification(client, input);
         },
       };
       const value = await work(tx);
