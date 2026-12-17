@@ -101,25 +101,29 @@ fun MunicipalInboxScreen(
             EcoCard(
                 modifier = Modifier.padding(horizontal = EcoSpacing.page, vertical = EcoSpacing.xs).fillMaxWidth(),
             ) {
-                Text("Atención de reportes", style = EcoType.headlineMd)
+                val total = if (state.total == 1) "1 reporte" else "${state.total} reportes"
+                Text(
+                    text = if (state.loading) "Actualizando reportes…" else total,
+                    style = EcoType.headlineLg,
+                )
+                val recent = state.filters.fromEpochMs == null && state.filters.toEpochMs == null
+                Text(
+                    text = if (recent) "Últimos 90 días · Mayor prioridad primero" else "Mayor prioridad primero",
+                    style = EcoType.bodySm,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 state.zones.firstOrNull { it.isSanMarcosPilot }?.let { zone ->
                     val pilotSelected = state.filters.zoneId == zone.id
-                    Text("Municipalidad Metropolitana de Lima · Piloto Cercado", style = EcoType.labelLg,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = "Municipalidad Metropolitana de Lima · Piloto Cercado",
+                        style = EcoType.labelLg,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     FilterPill(
                         label = if (pilotSelected) "Entorno de San Marcos seleccionado" else "Filtrar por entorno de San Marcos",
                         selected = pilotSelected,
                         onClick = { viewModel.applyFilters(state.filters.copy(zoneId = if (pilotSelected) null else zone.id)) },
                     )
-                }
-                val total = if (state.total == 1) "1 reporte" else "${state.total} reportes"
-                Text(
-                    if (state.loading) "Actualizando reportes…" else "$total · Mayor prioridad primero",
-                    style = EcoType.bodySm,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (state.filters.fromEpochMs == null && state.filters.toEpochMs == null) {
-                    Text("Últimos 90 días", style = EcoType.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Row(

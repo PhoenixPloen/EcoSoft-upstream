@@ -5,6 +5,8 @@ import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -184,7 +186,8 @@ fun ConfirmReportScreen(
                     categories.isEmpty() -> Text("Cargando tipos de residuos…", style = EcoType.bodySm)
                     else -> {
                         EcoSecondaryButton(
-                            text = state.selectedCategory?.let { "Cambiar tipo · ${it.name}" } ?: "Elegir tipo de residuo",
+                            text = state.selectedCategory?.let { "Cambiar tipo · ${it.name}" }
+                                ?: "Elegir tipo de residuo",
                             enabled = !state.sending,
                             fullWidth = true,
                             onClick = { pickingCategory = true },
@@ -202,7 +205,11 @@ fun ConfirmReportScreen(
                             selectedId = state.draft?.categoryId,
                             onUse = viewModel::selectCategory,
                         )
-                        state.selectedCategory?.let { StreamSection(it) }
+                        state.selectedCategory?.let { category ->
+                            Column(Modifier.fillMaxWidth().animateContentSize(tween(180))) {
+                                StreamSection(category)
+                            }
+                        }
                     }
                 }
             }

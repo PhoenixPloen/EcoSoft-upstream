@@ -359,6 +359,9 @@ fun EcoNavHost() {
         composable(
             route = Destinations.SUCCESS,
             arguments = listOf(
+                androidx.navigation.navArgument("reportId") {
+                    type = androidx.navigation.NavType.StringType
+                },
                 androidx.navigation.navArgument("priority") {
                     defaultValue = "media"
                     type = androidx.navigation.NavType.StringType
@@ -382,6 +385,7 @@ fun EcoNavHost() {
                 "baja" -> com.ecosoft.app.domain.model.Priority.LOW
                 else -> com.ecosoft.app.domain.model.Priority.MEDIUM
             }
+            val reportId = requireNotNull(backStackEntry.arguments?.getString("reportId"))
             SuccessScreen(
                 priority = priority,
                 score = backStackEntry.arguments?.getString("score")?.toDoubleOrNull() ?: 0.0,
@@ -394,6 +398,12 @@ fun EcoNavHost() {
                 queued = backStackEntry.arguments?.getBoolean("queued") ?: false,
                 onBackHome = { navController.popBackStack() },
                 onViewPending = { navController.navigate(Destinations.PENDING) { launchSingleTop = true } },
+                onViewReport = {
+                    navController.navigate(Destinations.reportDetail(reportId)) {
+                        popUpTo(Destinations.SUCCESS) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
             )
         }
 

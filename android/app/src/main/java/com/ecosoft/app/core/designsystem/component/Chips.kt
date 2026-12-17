@@ -1,5 +1,7 @@
 package com.ecosoft.app.core.designsystem.component
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,14 +38,14 @@ import com.ecosoft.app.domain.model.ReportStatus
 import com.ecosoft.app.core.designsystem.theme.reportStatusColors
 import com.ecosoft.app.domain.model.WasteStream
 
-private data class ChipPalette(
+internal data class ChipPalette(
     val container: Color,
     val onContainer: Color,
     val icon: ImageVector,
 )
 
 @Composable
-private fun priorityPalette(priority: Priority): ChipPalette = when (priority) {
+internal fun priorityPalette(priority: Priority): ChipPalette = when (priority) {
     Priority.HIGH -> ChipPalette(
         EcoTheme.colors.priorityHighContainer,
         EcoTheme.colors.onPriorityHighContainer,
@@ -171,6 +174,12 @@ fun FilterPill(
     modifier: Modifier = Modifier,
     indicatorColor: Color? = null,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) colors.secondaryContainer else colors.surfaceContainerHigh,
+        animationSpec = tween(160),
+        label = "Fondo del filtro",
+    )
     Box(
         modifier = modifier
             .heightIn(min = EcoSpacing.minTouchTarget)
@@ -180,14 +189,7 @@ fun FilterPill(
         Row(
             modifier = Modifier
                 .heightIn(min = 32.dp)
-                .background(
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    shape = EcoShape.default,
-                )
+                .background(containerColor, EcoShape.default)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -198,11 +200,7 @@ fun FilterPill(
             Text(
                 text = label,
                 style = EcoType.labelMd,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
+                color = if (selected) colors.onSecondaryContainer else colors.onSurface,
             )
         }
     }
