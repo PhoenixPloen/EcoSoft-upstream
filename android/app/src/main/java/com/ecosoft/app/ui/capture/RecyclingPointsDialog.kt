@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.view.doOnLayout
@@ -49,6 +50,7 @@ import com.ecosoft.app.domain.model.GeoPoint
 import com.ecosoft.app.domain.model.ReportCategory
 import com.ecosoft.app.ui.map.EcoMapView
 import com.ecosoft.app.ui.map.MapUiState
+import com.ecosoft.app.ui.map.ReportPlaceOverlay
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
@@ -93,7 +95,7 @@ internal class RecyclingPointsViewModel @Inject constructor(retrofit: Retrofit) 
     suspend fun forMap(bbox: String): List<RecyclingPoint> = api.points(bbox)
         .filterNot { it.name.endsWith("(demo)", ignoreCase = true) }
 
-    suspend fun nearby(origin: GeoPoint, category: ReportCategory): List<Pair<RecyclingPoint, Int>> {
+    suspend fun nearby(origin: GeoPoint, category: ReportCategory, guest: Boolean): List<Pair<RecyclingPoint, Int>> {
         val latitudeSpan = 0.028
         val longitudeSpan = latitudeSpan / cos(Math.toRadians(origin.latitude)).coerceAtLeast(0.1)
         val bbox = listOf(
@@ -103,7 +105,8 @@ internal class RecyclingPointsViewModel @Inject constructor(retrofit: Retrofit) 
             (origin.latitude + latitudeSpan).coerceAtMost(90.0),
         ).joinToString(",")
         val start = OsmPoint(origin.latitude, origin.longitude)
-        return api.published(bbox)
+        val points = if (guest) api.published(bbox) else forMap(bbox)
+        return points
             .filter { category.id in it.acceptedCategoryIds || category.stream.code in it.acceptedStreams }
             .map { it to start.distanceToAsDouble(it.osmPoint()).toInt() }
             .filter { (_, distance) -> distance <= 3_000 }
@@ -117,19 +120,21 @@ internal class RecyclingPointsViewModel @Inject constructor(retrofit: Retrofit) 
 internal fun RecyclingPointsDialog(
     origin: GeoPoint,
     category: ReportCategory,
+    guest: Boolean,
     onDismiss: () -> Unit,
     viewModel: RecyclingPointsViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel(),
 ) {
     val context = LocalContext.current
+    val reportPinColor = MaterialTheme.colorScheme.primary.toArgb()
     var points by remember(origin, category.id) { mutableStateOf<List<Pair<RecyclingPoint, Int>>?>(null) }
     var failed by remember(origin, category.id) { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(origin, category.id, retry) {
+    LaunchedEffect(origin, category.id, guest, retry) {
         points = null
         failed = false
         points = try {
-            withTimeoutOrNull(10_000) { viewModel.nearby(origin, category) }
+            withTimeoutOrNull(10_000) { viewModel.nearby(origin, category, guest) }
         } catch (_: IOException) {
             null
         } catch (_: HttpException) {
@@ -167,10 +172,7 @@ internal fun RecyclingPointsDialog(
                                     val bounds = BoundingBox.fromGeoPoints(
                                         nearby.map { it.first.osmPoint() } + OsmPoint(origin.latitude, origin.longitude),
                                     )
-                                    map.overlays.add(Marker(map).apply {
-                                        position = OsmPoint(origin.latitude, origin.longitude)
-                                        title = "Lugar del reporte"
-                                    })
+                                    map.overlays.add(ReportPlaceOverlay(origin, null, reportPinColor, map.resources.displayMetrics.density))
                                     nearby.forEach { (point, _) ->
                                         map.addRecyclingMarker(point) { selected = point.id }
                                     }

@@ -331,7 +331,7 @@ fun ConfirmReportScreen(
     }
 
     if (showingRecycling && start != null && category != null) {
-        RecyclingPointsDialog(origin = start, category = category, onDismiss = { showingRecycling = false })
+        RecyclingPointsDialog(origin = start, category = category, guest = guest, onDismiss = { showingRecycling = false })
     }
     if (pickingExtent && start != null) {
         ReportLocationPicker(
