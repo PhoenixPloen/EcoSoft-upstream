@@ -46,7 +46,6 @@ import com.ecosoft.app.core.designsystem.component.EcoCard
 import com.ecosoft.app.core.designsystem.component.EcoErrorState
 import com.ecosoft.app.core.designsystem.component.EcoLoading
 import com.ecosoft.app.core.designsystem.component.EcoSecondaryButton
-import com.ecosoft.app.core.designsystem.component.FilterPill
 import com.ecosoft.app.core.designsystem.component.PriorityChip
 import com.ecosoft.app.core.designsystem.component.StatusChip
 import com.ecosoft.app.core.designsystem.component.StreamBadge
@@ -57,6 +56,7 @@ import com.ecosoft.app.core.designsystem.theme.EcoType
 import com.ecosoft.app.ui.common.EcoAsyncImage
 import com.ecosoft.app.domain.map.ReportGrouping
 import com.ecosoft.app.domain.model.ReportDetail
+import com.ecosoft.app.domain.model.spanishVisionLabels
 import com.ecosoft.app.domain.model.ReportStatus
 import com.ecosoft.app.core.designsystem.theme.reportStatusColors
 import com.ecosoft.app.domain.model.WasteStream
@@ -222,7 +222,8 @@ internal fun DetailContent(
             exampleArea?.let { Text(it, style = EcoType.bodyMd) }
             LocationCard(detail = detail, onOpenMap = onOpenMap)
 
-            if (detail.aiLabels.isNotEmpty()) {
+            val visibleLabels = detail.aiLabels.spanishVisionLabels()
+            if (visibleLabels.isNotEmpty()) {
                 Surface(
                     color = MaterialTheme.colorScheme.tertiaryContainer,
                     shape = EcoShape.lg,
@@ -244,15 +245,11 @@ internal fun DetailContent(
                             )
                         }
                         Spacer(Modifier.height(EcoSpacing.xs))
-                        Row(horizontalArrangement = Arrangement.spacedBy(EcoSpacing.xs)) {
-                            detail.aiLabels.take(3).forEach { label ->
-                                FilterPill(
-                                    label = "${label.text} ${(label.confidence * 100).toInt()}%",
-                                    selected = false,
-                                    onClick = {},
-                                )
-                            }
-                        }
+                        Text(
+                            text = visibleLabels.take(3).joinToString(" · ") { "${it.text} (${(it.confidence * 100).toInt()} %)" },
+                            style = EcoType.bodySm,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
                     }
                 }
             }

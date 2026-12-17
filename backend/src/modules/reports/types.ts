@@ -120,6 +120,7 @@ export interface ZoneFootprint {
 
 export interface ZoneRecord {
   readonly footprint?: ZoneFootprint;
+  readonly sourceRef?: string;
   readonly id: string;
   readonly name: string;
   readonly type: ZoneType;
@@ -128,7 +129,7 @@ export interface ZoneRecord {
   readonly radiusM: number;
   readonly weight: number;
   readonly isActive: boolean;
-  readonly createdBy: string;
+  readonly createdBy: string | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }

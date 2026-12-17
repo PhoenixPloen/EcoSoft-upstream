@@ -1,6 +1,7 @@
 package com.ecosoft.app.data.vision
 
 import com.ecosoft.app.domain.model.DetectedLabel
+import com.ecosoft.app.domain.model.spanishVisionLabels
 import com.ecosoft.app.domain.model.Priority
 import com.ecosoft.app.domain.model.ReportCategory
 import com.ecosoft.app.domain.model.Severity
@@ -76,6 +77,13 @@ class LabelCategoryMapperTest {
         )
         assertEquals("peligrosos", result.first().categorySlug)
         assertEquals("metales", result[1].categorySlug)
+    }
+
+    @Test
+    fun `battery in the plural is hazardous and known labels appear in Spanish`() {
+        val labels = listOf(DetectedLabel("Batteries", 0.9f), DetectedLabel("Unmapped label", 0.8f))
+        assertEquals("peligrosos", mapper.suggest(labels, catalog).first().categorySlug)
+        assertEquals(listOf(DetectedLabel("Pilas o baterías", 0.9f)), labels.spanishVisionLabels())
     }
 
     @Test

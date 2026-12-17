@@ -102,6 +102,16 @@ fun MunicipalInboxScreen(
                 modifier = Modifier.padding(horizontal = EcoSpacing.page, vertical = EcoSpacing.xs).fillMaxWidth(),
             ) {
                 Text("Atención de reportes", style = EcoType.headlineMd)
+                state.zones.firstOrNull { it.isSanMarcosPilot }?.let { zone ->
+                    val pilotSelected = state.filters.zoneId == zone.id
+                    Text("Municipalidad Metropolitana de Lima · Piloto Cercado", style = EcoType.labelLg,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FilterPill(
+                        label = if (pilotSelected) "Entorno de San Marcos seleccionado" else "Filtrar por entorno de San Marcos",
+                        selected = pilotSelected,
+                        onClick = { viewModel.applyFilters(state.filters.copy(zoneId = if (pilotSelected) null else zone.id)) },
+                    )
+                }
                 val total = if (state.total == 1) "1 reporte" else "${state.total} reportes"
                 Text(
                     if (state.loading) "Actualizando reportes…" else "$total · Mayor prioridad primero",

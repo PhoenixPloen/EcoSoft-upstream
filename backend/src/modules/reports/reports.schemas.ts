@@ -289,6 +289,7 @@ export const ZoneSchema = registry.register(
         coordinates: z.array(z.array(z.array(z.array(z.number())))),
       })
       .optional(),
+    sourceRef: z.string().optional(),
     radiusM: z.number().int().min(20).max(500),
     weight: z.number().min(0).max(1),
     isActive: z.boolean(),

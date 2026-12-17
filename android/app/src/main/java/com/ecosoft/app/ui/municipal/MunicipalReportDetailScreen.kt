@@ -66,6 +66,7 @@ import com.ecosoft.app.core.designsystem.theme.EcoType
 import com.ecosoft.app.domain.map.MapViewport
 import com.ecosoft.app.domain.model.Priority
 import com.ecosoft.app.domain.model.PriorityBreakdown
+import com.ecosoft.app.domain.model.spanishVisionLabels
 import com.ecosoft.app.domain.model.ReportDetail
 import com.ecosoft.app.domain.model.ReportStatus
 import com.ecosoft.app.ui.common.EcoAsyncImage
@@ -200,7 +201,8 @@ fun MunicipalReportDetailScreen(
                                 )
                             }
                         }
-                        if (detail.aiLabels.isNotEmpty()) {
+                        val visibleLabels = detail.aiLabels.spanishVisionLabels()
+                        if (visibleLabels.isNotEmpty()) {
                             EcoCard(modifier = Modifier.fillMaxWidth()) {
                                 Text(
                                     text = "Analizado con IA",
@@ -208,7 +210,7 @@ fun MunicipalReportDetailScreen(
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
-                                    text = detail.aiLabels.joinToString(", ") {
+                                    text = visibleLabels.take(3).joinToString(" · ") {
                                         "${it.text} ${(it.confidence * 100).roundToInt()}%"
                                     },
                                     style = EcoType.bodySm,

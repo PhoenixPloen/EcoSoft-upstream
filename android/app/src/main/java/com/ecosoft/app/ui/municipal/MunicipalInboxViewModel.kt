@@ -60,7 +60,12 @@ class MunicipalInboxViewModel @Inject constructor(
         }
         viewModelScope.launch {
             val zones = runCatching { repository.zones() }.getOrNull().orEmpty()
-            _state.update { it.copy(zones = zones.filter(SensitiveZone::isActive)) }
+                .filter(SensitiveZone::isActive)
+            _state.update { it.copy(zones = zones) }
+            val pilot = zones.firstOrNull(SensitiveZone::isSanMarcosPilot)
+            if (pilot != null && !savedState.contains(KEY_STATUSES)) {
+                applyFilters(_state.value.filters.copy(zoneId = pilot.id))
+            }
         }
         loadPage(reset = true)
     }

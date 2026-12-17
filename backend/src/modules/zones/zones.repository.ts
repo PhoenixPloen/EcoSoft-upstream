@@ -55,7 +55,8 @@ interface RawZoneRow {
   readonly footprint_json: ZoneFootprint | null;
   readonly weight: number;
   readonly is_active: boolean;
-  readonly created_by: string;
+  readonly created_by: string | null;
+  readonly source_ref: string | null;
   readonly created_at: Date;
   readonly updated_at: Date;
 }
@@ -71,6 +72,7 @@ const ZONE_SELECT = `id,
        weight::float8 AS weight,
        is_active,
        created_by,
+       source_ref,
        created_at,
        updated_at`;
 
@@ -86,6 +88,7 @@ function mapZone(row: RawZoneRow): ZoneRecord {
     weight: row.weight,
     isActive: row.is_active,
     createdBy: row.created_by,
+    ...(row.source_ref === null ? {} : { sourceRef: row.source_ref }),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

@@ -67,6 +67,7 @@ describeDb('database migrations and seed (integration)', () => {
       '013_recycling_points.sql',
       '014_exposure_geometries.sql',
       '015_recompute_health_priorities.sql',
+      '016_san_marcos_pilot_zones.sql',
     ]);
     for (const row of migrations.rows) {
       expect(row.checksum).toMatch(/^[0-9a-f]{64}$/);
@@ -104,7 +105,7 @@ describeDb('database migrations and seed (integration)', () => {
     expect(streams.rows[0]?.count).toBe(5);
     expect(categories.rows[0]?.count).toBe(12);
     expect(users.rows[0]?.count).toBe(2);
-    expect(zones.rows[0]?.count).toBe(3);
+    expect(zones.rows[0]?.count).toBe(12);
     expect(recyclingPoints.rows[0]?.count).toBe(3);
     expect(reports.rows[0]?.count).toBe(12);
 

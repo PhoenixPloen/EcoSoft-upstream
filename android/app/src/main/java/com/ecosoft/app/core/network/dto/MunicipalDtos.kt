@@ -107,6 +107,7 @@ data class ZoneDto(
     val isActive: Boolean = true,
     val recompute: RecomputeDto? = null,
     val footprint: ZoneFootprintDto? = null,
+    val sourceRef: String? = null,
 )
 
 @Serializable
@@ -184,6 +185,7 @@ fun ZoneDto.toDomain(): SensitiveZone = SensitiveZone(
     weight = weight,
     isActive = isActive,
     footprint = footprint?.coordinates.orEmpty(),
+    sourceRef = sourceRef,
 )
 
 fun ZoneDto.toMutation(): ZoneMutation = ZoneMutation(

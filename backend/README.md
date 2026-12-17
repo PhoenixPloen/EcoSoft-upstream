@@ -388,6 +388,10 @@ Fuentes de referencia: [Decreto Legislativo 1278](https://busquedas.elperuano.pe
 
 ### Clusters, zones and recomputation
 
+El piloto municipal de San Marcos toma como referencia el Cercado de Lima. La bandeja permite activar el filtro **Entorno de San Marcos**, que consulta si el punto o tramo cae en la huella del campus o a hasta 300 m de ella. Se activa en la primera apertura de la bandeja y se puede desactivar para consultar otras zonas. El ámbito del piloto corresponde a la atención del Cercado de Lima por la [Municipalidad Metropolitana de Lima](https://www.gob.pe/institucion/munilima/organizacion).
+
+La migración 016 activa nueve receptores en el entorno: la Ciudad Universitaria, cinco centros educativos, dos centros de salud y un tramo de referencia del río Rímac. El corredor hídrico usa un búfer de 12 m desde el eje cartografiado y es aproximado. Los contornos y ejes tienen atribución a [OpenStreetMap](https://www.openstreetmap.org/copyright). La [UNMSM](https://www.unmsm.edu.pe/comunidad/vida-universitaria) ubica su Ciudad Universitaria en el Cercado de Lima.
+
 Para cargar huellas cartográficas, aplica primero la migración 014. El archivo [zonas-la-victoria.geojson](data/zonas-la-victoria.geojson) es una muestra de cuatro polígonos de La Victoria. Incluye escuelas y establecimientos de salud. Los datos provienen de [OpenStreetMap](https://www.openstreetmap.org/copyright) y se distribuyen bajo ODbL.
 
 ```powershell

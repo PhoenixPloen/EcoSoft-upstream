@@ -64,7 +64,7 @@ import com.ecosoft.app.core.designsystem.component.EcoPrimaryButton
 import com.ecosoft.app.core.designsystem.component.EcoSecondaryButton
 import com.ecosoft.app.core.designsystem.component.EcoTextAction
 import com.ecosoft.app.core.designsystem.component.EcoTextField
-import com.ecosoft.app.core.designsystem.component.FilterPill
+import com.ecosoft.app.domain.model.spanishVisionLabels
 import com.ecosoft.app.core.designsystem.component.SeveritySelector
 import com.ecosoft.app.core.designsystem.component.StepIndicator
 import com.ecosoft.app.core.designsystem.component.StreamBadge
@@ -478,6 +478,7 @@ private fun SuggestionCard(
     selectedId: Int?,
     onUse: (ReportCategory) -> Unit,
 ) {
+    val visibleLabels = labels.spanishVisionLabels()
     val top = suggestions.firstOrNull()?.let { suggestion ->
         categories.firstOrNull { it.slug == suggestion.categorySlug }
     }
@@ -508,21 +509,17 @@ private fun SuggestionCard(
                     style = EcoType.bodySm,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
-                labels.isEmpty() -> Text(
-                    text = "No pudimos sugerir una categoría. Elígela manualmente.",
+                visibleLabels.isEmpty() && top == null -> Text(
+                    text = "La foto no dio una coincidencia clara. Elige el residuo que observaste.",
                     style = EcoType.bodySm,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
                 else -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(EcoSpacing.xs)) {
-                        labels.take(3).forEach { label ->
-                            FilterPill(
-                                label = "${label.text} ${(label.confidence * 100).toInt()}%",
-                                selected = false,
-                                onClick = {},
-                            )
-                        }
-                    }
+                    if (visibleLabels.isNotEmpty()) Text(
+                        text = visibleLabels.take(3).joinToString(" · ") { "${it.text} (${(it.confidence * 100).toInt()} %)" },
+                        style = EcoType.bodySm,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
                     if (top != null) {
                         Spacer(Modifier.height(EcoSpacing.sm))
                         Text(
@@ -551,6 +548,17 @@ private fun SuggestionCard(
                         }
                     }
                 }
+            }
+            if (!labeling) {
+                val hazardous = categories.firstOrNull { it.stream.code == "peligroso" }
+                if (hazardous != null && selectedId != hazardous.id) {
+                    EcoTextAction("Veo pilas u otro residuo peligroso", { onUse(hazardous) })
+                }
+                Text(
+                    "Confirma el material observado. La municipalidad recibe la prioridad calculada con el tipo y la ubicación.",
+                    style = EcoType.caption,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
             }
         }
     }

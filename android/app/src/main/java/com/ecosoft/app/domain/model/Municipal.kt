@@ -82,7 +82,10 @@ data class SensitiveZone(
     val weight: Double,
     val isActive: Boolean,
     val footprint: List<List<List<List<Double>>>> = emptyList(),
+    val sourceRef: String? = null,
 ) {
+    val isSanMarcosPilot: Boolean get() = sourceRef == "osm:relation/6252388"
+
     companion object {
         const val TYPE_SCHOOL = "colegio"
         const val TYPE_WATER = "cuerpo_agua"
