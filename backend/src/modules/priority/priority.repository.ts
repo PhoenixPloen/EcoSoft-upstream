@@ -74,11 +74,13 @@ export async function loadPriorityInputs(
 async function loadRecomputableReport(client: PoolClient, reportId: string) {
   const result = await client.query<{
     severity: number;
+    categoryId: number;
     categorySlug: string;
     stream: string;
     typeWeight: number;
   }>(
     `SELECT r.severity,
+            r.category_id AS "categoryId",
             c.slug AS "categorySlug",
             c.stream::text AS stream,
             c.type_weight AS "typeWeight"
@@ -112,15 +114,16 @@ export async function recomputeReportInTx(
     activeReports: inputs.activeReports,
   });
 
-  await client.query(
+  const updated = await client.query(
     `UPDATE reports
      SET priority_score = $2,
          priority_level = $3,
          priority_breakdown = $4::jsonb
-     WHERE id = $1`,
-    [reportId, result.score, result.level, JSON.stringify(result.breakdown)],
+     WHERE id = $1 AND category_id = $5`,
+    [reportId, result.score, result.level, JSON.stringify(result.breakdown), report.categoryId],
   );
-  return true;
+  // A background worker must not overwrite a correction calculated while it waited for this row.
+  return (updated.rowCount ?? 0) > 0;
 }
 
 /** Active reports affected by a recent neighbour, including cross-cluster reports. */

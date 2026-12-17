@@ -84,6 +84,13 @@ export interface ReportRecord {
   readonly resolvedAt: Date | null;
 }
 
+export interface CategoryChange {
+  readonly previousCategory: { readonly id: number; readonly name: string };
+  readonly newCategory: { readonly id: number; readonly name: string };
+  readonly previousPriorityScore: number;
+  readonly newPriorityScore: number;
+}
+
 export interface HistoryRecord {
   readonly id: string;
   readonly reportId: string;
@@ -91,6 +98,7 @@ export interface HistoryRecord {
   readonly toStatus: ReportStatus;
   readonly changedBy: string;
   readonly note: string | null;
+  readonly categoryChange?: CategoryChange;
   readonly createdAt: Date;
 }
 

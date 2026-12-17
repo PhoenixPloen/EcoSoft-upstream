@@ -167,19 +167,8 @@ fun InboxFiltersSheet(
                 }
             }
 
-            FilterGroup("Zona sensible") {
-                FilterPill(
-                    label = "Todas",
-                    selected = draft.zoneId == null,
-                    onClick = { draft = draft.copy(zoneId = null) },
-                )
-                zones.forEach { zone ->
-                    FilterPill(
-                        label = zone.name,
-                        selected = draft.zoneId == zone.id,
-                        onClick = { draft = draft.copy(zoneId = zone.id) },
-                    )
-                }
+            com.ecosoft.app.ui.zones.ZoneFilterPicker(zones, draft.zoneId) { id ->
+                draft = draft.copy(zoneId = id)
             }
 
             // Space for the sticky action area below.

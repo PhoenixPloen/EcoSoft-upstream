@@ -402,7 +402,19 @@ npm run db:recompute
 
 Puedes usar otro GeoJSON exportado de OpenStreetMap mediante [Overpass Turbo](https://wiki.openstreetmap.org/wiki/Overpass_turbo/GeoJSON). El importador admite escuelas, centros de salud y cuerpos de agua con geometría Polygon o MultiPolygon e identificador `way/…` o `relation/…`. Registra mapas con una cuenta municipal existente, evita duplicados por identificador y conserva los círculos manuales de la base. La muestra es parcial y sus contornos corresponden a la cartografía disponible.
 
-Si el entorno tiene variables `PRIORITY_W_*` configuradas, valida sus valores y la versión antes de recalcular. Actualiza la API antes de distribuir el cliente Android que envía tramos. Los puntos de reciclaje se consultan por material en un radio de 2 km, usando los registros activos disponibles en la base. Android omite de las recomendaciones los puntos rotulados como demostración y ofrece acceso a [la guía del MINAM](https://perulimpio.minam.gob.pe/yo-reciclo/).
+Si el entorno tiene variables `PRIORITY_W_*` configuradas, valida sus valores y la versión antes de recalcular. Actualiza la API y aplica las migraciones antes de distribuir Android.
+
+### Corrección de categoría
+
+El ciudadano puede corregir el tipo de un reporte propio mientras se encuentre pendiente. La solicitud `PATCH /v1/reports/{id}/category` lleva el ID actual y el nuevo. Se bloquea el reporte durante la transacción para coordinar la corrección con el inicio de atención. El servicio vuelve a calcular la prioridad con el catálogo y registra los nombres y puntajes anteriores y nuevos en el historial que consulta la municipalidad. Un reintento de la misma corrección no duplica el historial.
+
+### Direcciones, zonas sensibles y reciclaje
+
+El formulario de Android guía al usuario por Residuo, Ubicación y Revisar. La dirección se consulta con el geocodificador de Android. Si este no responde, la app puede mostrar una referencia aproximada de calles cerca de San Marcos a partir de datos locales de OpenStreetMap. La miniatura muestra el pin seleccionado o una franja entre el inicio y el fin. La franja estima el alcance del reporte y no representa una ruta por las calles.
+
+La migración `018_lima_oeste_zones.sql` amplía la cobertura al entorno de Lima oeste y al área colindante del Callao. Incluye principalmente centros educativos y de salud identificados en OpenStreetMap. Donde el mapa trae solo un punto se usa un radio referencial de 20 m. Se aplica el mismo cálculo de exposición que en el piloto. La base espacial y las consultas se ejecutan en la API, y Android dibuja las zonas visibles en el mapa. [Datos de OpenStreetMap y licencia ODbL](https://www.openstreetmap.org/copyright).
+
+La migración `019_published_recycling_points.sql` incorpora estaciones publicadas por sus operadores o la Municipalidad Metropolitana de Lima. `GET /v1/recycling-points/published` muestra puntos activos con fuente pública en el rectángulo consultado y permite buscar desde un borrador sin iniciar sesión. Android recomienda estaciones compatibles a hasta 3 km y distingue sus marcadores de los reportes. Los pines corresponden a los locales de referencia. [Programa Recicla Consciente](https://reciclaconsciente.pe/unete/) · [Anexo municipal de estaciones](https://sinia.minam.gob.pe/sites/default/files/archivos/public/docs/ilovepdf_merged%20%2864%29.pdf#page=172) · [Guía del MINAM](https://perulimpio.minam.gob.pe/yo-reciclo/).
 
 
 - A report joins the nearest **active** cluster within 75 m whose

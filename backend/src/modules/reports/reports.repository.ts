@@ -86,6 +86,7 @@ export interface InsertHistoryInput {
   readonly toStatus: ReportStatus;
   readonly changedBy: string;
   readonly note: string | null;
+  readonly categoryChange?: HistoryRecord['categoryChange'];
 }
 
 export interface ReportsTransaction {
@@ -102,6 +103,7 @@ export interface ReportsTransaction {
   getReport(id: string): Promise<ReportRecord | null>;
   lockReport(id: string): Promise<boolean>;
   updateStatus(id: string, status: ReportStatus, resolvedAt: Date | null): Promise<void>;
+  updateCategory(id: string, categoryId: number): Promise<void>;
   getHistory(reportId: string): Promise<HistoryRecord[]>;
   enqueueStatusNotification(input: StatusNotificationInput): Promise<void>;
 }
@@ -320,6 +322,7 @@ function mapHistory(row: {
   to_status: ReportStatus;
   changed_by: string;
   note: string | null;
+  category_change: NonNullable<HistoryRecord['categoryChange']> | null;
   created_at: Date;
 }): HistoryRecord {
   return {
@@ -329,6 +332,7 @@ function mapHistory(row: {
     toStatus: row.to_status,
     changedBy: row.changed_by,
     note: row.note,
+    ...(row.category_change === null ? {} : { categoryChange: row.category_change }),
     createdAt: row.created_at,
   };
 }
@@ -528,12 +532,14 @@ export class PgReportsRepository implements ReportsRepository {
       to_status: ReportStatus;
       changed_by: string;
       note: string | null;
+      category_change: NonNullable<HistoryRecord['categoryChange']> | null;
       created_at: Date;
     }>(
-      `SELECT id::text AS id, report_id, from_status, to_status, changed_by, note, created_at
+      `SELECT id::text AS id, report_id, from_status, to_status, changed_by, note,
+              category_change, created_at
        FROM report_status_history
        WHERE report_id = $1
-       ORDER BY created_at ASC, id ASC`,
+       ORDER BY created_at ASC, report_status_history.id ASC`,
       [reportId],
     );
     return result.rows.map(mapHistory);
@@ -575,6 +581,12 @@ export class PgReportsRepository implements ReportsRepository {
             status,
             resolvedAt,
           ]);
+        },
+        updateCategory: async (id, categoryId) => {
+          await client.query(
+            `UPDATE reports SET category_id = $2, ai_suggested = false WHERE id = $1`,
+            [id, categoryId],
+          );
         },
         getHistory: (reportId) => this.readHistory(client, reportId),
         enqueueStatusNotification: async (input) => {
@@ -633,9 +645,17 @@ export class PgReportsRepository implements ReportsRepository {
 
   private async insertHistory(client: PoolClient, input: InsertHistoryInput): Promise<void> {
     await client.query(
-      `INSERT INTO report_status_history (report_id, from_status, to_status, changed_by, note)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [input.reportId, input.fromStatus, input.toStatus, input.changedBy, input.note],
+      `INSERT INTO report_status_history
+         (report_id, from_status, to_status, changed_by, note, category_change, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp())`,
+      [
+        input.reportId,
+        input.fromStatus,
+        input.toStatus,
+        input.changedBy,
+        input.note,
+        input.categoryChange ?? null,
+      ],
     );
   }
 

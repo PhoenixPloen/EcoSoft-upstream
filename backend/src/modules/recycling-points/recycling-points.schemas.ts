@@ -41,6 +41,7 @@ export const RecyclingPointSchema = registry.register(
       acceptedStreams: z.array(RecyclingPointStreamSchema),
       acceptedCategoryIds: z.array(z.number().int().positive()),
       isActive: z.boolean(),
+      sourceUrl: z.url().optional(),
       createdAt: z.string().datetime({ offset: true }),
       updatedAt: z.string().datetime({ offset: true }),
     })
@@ -119,6 +120,22 @@ const forbidden = problem('The authenticated role cannot perform this action (`F
 const notFound = problem('Recycling point not found (`RECYCLING_POINT_NOT_FOUND`).');
 
 const validation = problem('Validation error (`VALIDATION_ERROR`, 422).');
+
+registry.registerPath({
+  method: 'get',
+  path: '/v1/recycling-points/published',
+  tags: ['recycling-points'],
+  summary: 'Find sourced public recycling stations without signing in',
+  request: { query: z.object({ bbox: z.string() }) },
+  responses: {
+    200: {
+      description: 'Active public stations inside the bounding box.',
+      content: { 'application/json': { schema: z.array(RecyclingPointSchema) } },
+    },
+    422: validation,
+    500: problem500,
+  },
+});
 
 registry.registerPath({
   method: 'get',

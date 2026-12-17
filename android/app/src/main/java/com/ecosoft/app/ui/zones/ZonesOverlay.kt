@@ -11,6 +11,7 @@ import android.graphics.Point
 import android.view.MotionEvent
 import com.ecosoft.app.domain.model.SensitiveZone
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.util.BoundingBox
 import org.osmdroid.views.MapView
 import org.osmdroid.views.Projection
 import org.osmdroid.views.overlay.Overlay
@@ -22,6 +23,19 @@ class ZonesOverlay(
 ) : Overlay() {
 
     var zones: List<SensitiveZone> = emptyList()
+        set(value) {
+            field = value
+            visibleBounds = value.map { zone ->
+                val points = zone.footprint.flatMap { it.flatten() }.filter { it.size >= 2 }
+                if (points.isEmpty()) {
+                    val slack = zone.radiusM / 90_000.0
+                    BoundingBox(zone.latitude + slack, zone.longitude + slack, zone.latitude - slack, zone.longitude - slack)
+                } else {
+                    BoundingBox(points.maxOf { it[1] }, points.maxOf { it[0] }, points.minOf { it[1] }, points.minOf { it[0] })
+                }
+            }
+        }
+    private var visibleBounds: List<BoundingBox> = emptyList()
 
     /** Unsaved zone shown while the create/edit card is open. */
     var draftZone: ZoneForm? = null
@@ -49,7 +63,11 @@ class ZonesOverlay(
         }
         val point = Point()
         val drawn = ArrayList<Hit>(zones.size)
-        zones.forEach { zone ->
+        val screen = projection.boundingBox
+        zones.forEachIndexed { index, zone ->
+            val bounds = visibleBounds[index]
+            if (bounds.latNorth < screen.latSouth || bounds.latSouth > screen.latNorth ||
+                bounds.lonEast < screen.lonWest || bounds.lonWest > screen.lonEast) return@forEachIndexed
             projection.toPixels(GeoPoint(zone.latitude, zone.longitude), point)
             val radius = projection.metersToPixels(zone.radiusM.toFloat())
             val color = colorForType(zone.type)
@@ -64,9 +82,9 @@ class ZonesOverlay(
                 val path = Path().apply { fillType = Path.FillType.EVEN_ODD }
                 zone.footprint.forEach { polygon ->
                     polygon.forEach { ring ->
-                        ring.filter { it.size >= 2 }.forEachIndexed { index, coordinate ->
+                        ring.filter { it.size >= 2 }.forEachIndexed { pointIndex, coordinate ->
                             projection.toPixels(GeoPoint(coordinate[1], coordinate[0]), point)
-                            if (index == 0) path.moveTo(point.x.toFloat(), point.y.toFloat())
+                            if (pointIndex == 0) path.moveTo(point.x.toFloat(), point.y.toFloat())
                             else path.lineTo(point.x.toFloat(), point.y.toFloat())
                         }
                         path.close()

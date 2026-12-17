@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -37,6 +38,9 @@ import com.ecosoft.app.core.designsystem.theme.EcoSpacing
 import com.ecosoft.app.core.designsystem.theme.EcoType
 import com.ecosoft.app.ui.map.EcoMapView
 import com.ecosoft.app.ui.map.MapUiState
+import com.ecosoft.app.ui.map.ReportPlaceOverlay
+import com.ecosoft.app.ui.map.rememberReportPlace
+import com.ecosoft.app.domain.model.GeoPoint
 import org.osmdroid.views.MapView
 
 @Composable
@@ -45,7 +49,7 @@ internal fun ReportLocationPicker(
     longitude: Double?,
     onDismiss: () -> Unit,
     onConfirm: (Double, Double) -> Unit,
-    endOfExtent: Boolean = false,
+    startOfExtent: GeoPoint? = null,
     error: String? = null,
 ) {
     val initialViewport = remember {
@@ -60,6 +64,9 @@ internal fun ReportLocationPicker(
     var zoom by rememberSaveable { mutableStateOf(initialViewport.zoom) }
     var mapView by remember { mutableStateOf<MapView?>(null) }
     val restoredViewport = remember { MapUiState.viewportAround(centerLat, centerLng, zoom) }
+    val endOfExtent = startOfExtent != null
+    val place = rememberReportPlace(GeoPoint(centerLat, centerLng, null, 0), settleMs = 450)
+    val ink = MaterialTheme.colorScheme.primary.toArgb()
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -88,7 +95,15 @@ internal fun ReportLocationPicker(
                     EcoMapView(
                         initialViewport = restoredViewport,
                         modifier = Modifier.fillMaxSize(),
-                        onMapReady = { mapView = it },
+                        onMapReady = { map ->
+                            mapView = map
+                            startOfExtent?.let { start ->
+                                map.overlays.add(ReportPlaceOverlay(
+                                    start, null, ink, map.resources.displayMetrics.density,
+                                    selectedEnd = { map.mapCenter },
+                                ))
+                            }
+                        },
                         onViewportChanged = { viewport ->
                             mapView?.mapCenter?.let { center ->
                                 centerLat = center.latitude
@@ -142,6 +157,18 @@ internal fun ReportLocationPicker(
                     modifier = Modifier.padding(EcoSpacing.page),
                     verticalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
                 ) {
+                    Text(
+                        text = if (endOfExtent) "Fin del tramo" else "Dirección del pin",
+                        style = EcoType.labelLg,
+                    )
+                    Text(
+                        text = place.address ?: if (place.loading) "Buscando la dirección…"
+                            else "Sin dirección disponible. Verifica el lugar con el pin.",
+                        style = EcoType.bodyMd,
+                    )
+                    place.municipality?.let {
+                        Text(it, style = EcoType.bodySm, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = EcoType.bodySm) }
                     EcoPrimaryButton(
                         text = if (endOfExtent) "Confirmar final del tramo" else "Confirmar este punto",

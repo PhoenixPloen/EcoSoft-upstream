@@ -53,6 +53,11 @@ export interface ChangeStatusInput {
   readonly note?: string;
 }
 
+export interface CorrectCategoryInput {
+  readonly categoryId: number;
+  readonly expectedCategoryId: number;
+}
+
 export interface ReportListQuery {
   readonly repoFilter: Parameters<ReportsRepository['list']>[0];
 }
@@ -65,6 +70,11 @@ export interface ReportsService {
   ): Promise<Awaited<ReturnType<ReportsRepository['counts']>>>;
   get(id: string): Promise<ReportRecord>;
   getHistory(id: string, viewer: ReportViewer): Promise<HistoryRecord[]>;
+  correctCategory(
+    id: string,
+    userId: string,
+    input: CorrectCategoryInput,
+  ): Promise<{ report: ReportRecord; history: HistoryRecord[] }>;
   changeStatus(
     id: string,
     actorId: string,
@@ -303,6 +313,59 @@ export class DefaultReportsService implements ReportsService {
       throw new AppError('FORBIDDEN', 'Only the owner or a municipal entity can read the history.');
     }
     return this.deps.repository.getHistory(id);
+  }
+
+  async correctCategory(
+    id: string,
+    userId: string,
+    input: CorrectCategoryInput,
+  ): Promise<{ report: ReportRecord; history: HistoryRecord[] }> {
+    return this.deps.repository.withTransaction(async (tx) => {
+      if (!(await tx.lockReport(id))) {
+        throw new AppError('NOT_FOUND', 'El reporte ya no está disponible.');
+      }
+      const before = await tx.getReport(id);
+      if (before === null) throw new AppError('NOT_FOUND', 'El reporte ya no está disponible.');
+      if (before.userId !== userId) {
+        throw new AppError('FORBIDDEN', 'Solo quien envió el reporte puede corregir su categoría.');
+      }
+      if (before.status !== 'pendiente') {
+        throw new AppError('STATUS_CONFLICT', 'Solo se pueden corregir reportes pendientes.');
+      }
+      if (before.category.id === input.categoryId) {
+        return { report: before, history: await tx.getHistory(id) };
+      }
+      if (before.category.id !== input.expectedCategoryId) {
+        throw new AppError(
+          'CATEGORY_CONFLICT',
+          'La categoría cambió. Revisa el reporte e inténtalo de nuevo.',
+        );
+      }
+      const category = await tx.getCategoryForPriority(input.categoryId);
+      if (category === null) throw new AppError('NOT_FOUND', 'La categoría no existe.');
+      if (!category.isActive)
+        throw new AppError('CATEGORY_INACTIVE', 'La categoría no está disponible.');
+
+      await tx.updateCategory(id, category.id);
+      await tx.recompute(id);
+      const report = await tx.getReport(id);
+      if (report === null) throw new Error('report disappeared after category correction');
+
+      await tx.insertHistory({
+        reportId: id,
+        fromStatus: 'pendiente',
+        toStatus: 'pendiente',
+        changedBy: userId,
+        note: 'El ciudadano corrigió el tipo de residuo.',
+        categoryChange: {
+          previousCategory: { id: before.category.id, name: before.category.name },
+          newCategory: { id: report.category.id, name: report.category.name },
+          previousPriorityScore: before.priorityScore,
+          newPriorityScore: report.priorityScore,
+        },
+      });
+      return { report, history: await tx.getHistory(id) };
+    });
   }
 
   async changeStatus(

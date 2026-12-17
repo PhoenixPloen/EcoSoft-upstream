@@ -1,5 +1,7 @@
 package com.ecosoft.app.data.reports
 
+import com.ecosoft.app.core.network.dto.CorrectReportCategoryRequest
+
 import com.ecosoft.app.BuildConfig
 import com.ecosoft.app.core.network.DomainError
 import com.ecosoft.app.core.network.ReportApi
@@ -99,6 +101,15 @@ class ReportsQueryRepositoryImpl @Inject constructor(
         val response = api.reportDetail(reportId)
         if (response.code() == 404) throw DomainError.Api("REPORT_NOT_FOUND", "Este reporte ya no está disponible")
         requireBody(response).toReportDetail(::mediaUrl)
+    }
+
+    override suspend fun correctCategory(
+        reportId: String,
+        categoryId: Int,
+        expectedCategoryId: Int,
+    ): ReportDetail = withErrorMapping {
+        requireBody(api.correctCategory(reportId, CorrectReportCategoryRequest(categoryId, expectedCategoryId)))
+            .toReportDetail(::mediaUrl)
     }
 
     override fun mediaUrl(path: String?): String? {

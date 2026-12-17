@@ -34,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,23 +53,10 @@ import com.ecosoft.app.core.designsystem.theme.EcoShape
 import com.ecosoft.app.core.designsystem.theme.EcoSpacing
 import com.ecosoft.app.core.designsystem.theme.EcoType
 import com.ecosoft.app.ui.common.EcoAsyncImage
-import com.ecosoft.app.domain.map.ReportGrouping
 import com.ecosoft.app.domain.model.ReportDetail
-import com.ecosoft.app.domain.model.spanishVisionLabels
 import com.ecosoft.app.domain.model.ReportStatus
 import com.ecosoft.app.core.designsystem.theme.reportStatusColors
 import com.ecosoft.app.domain.model.WasteStream
-import android.graphics.drawable.BitmapDrawable
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import com.ecosoft.app.domain.map.MapViewport
-import com.ecosoft.app.ui.map.EcoMapView
-import com.ecosoft.app.ui.map.drawReportExtent
-import com.ecosoft.app.ui.map.MapMarkerPainter
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Marker
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -88,6 +74,23 @@ fun ReportDetailScreen(
     viewModel: ReportDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var correctionOpen by rememberSaveable { mutableStateOf(false) }
+    val current = state.detail
+    if (correctionOpen && current?.canEditCategory == true) {
+        com.ecosoft.app.ui.capture.WasteCategorySheet(
+            categories = state.correctionChoices,
+            selectedId = current.category.id,
+            onDismiss = { correctionOpen = false },
+            onSelect = {
+                correctionOpen = false
+                viewModel.correctCategory(it.id, current.category.id)
+            },
+            correcting = true,
+            loading = state.loadingChoices,
+            error = state.choicesError,
+            onRetry = viewModel::loadCorrectionChoices,
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -106,6 +109,11 @@ fun ReportDetailScreen(
                 detail = state.detail!!,
                 priorityReason = state.priorityReason,
                 onOpenMap = onOpenMap,
+                onCorrect = if (state.detail?.canEditCategory == true) {
+                    { viewModel.loadCorrectionChoices(); correctionOpen = true }
+                } else null,
+                savingCategory = state.savingCategory,
+                correctionMessage = state.correctionMessage,
             )
         }
         if (!state.notFound) {
@@ -124,7 +132,6 @@ fun ReportDetailScreen(
         }
     }
 }
-
 @Composable
 internal fun DetailContent(
     detail: ReportDetail,
@@ -132,6 +139,9 @@ internal fun DetailContent(
     onOpenMap: (Double, Double) -> Unit,
     examplePhoto: Int? = null,
     exampleArea: String? = null,
+    onCorrect: (() -> Unit)? = null,
+    savingCategory: Boolean = false,
+    correctionMessage: String? = null,
 ) {
     val dateFormat = rememberDateFormatter()
     var photoOpen by rememberSaveable { mutableStateOf(false) }
@@ -172,7 +182,7 @@ internal fun DetailContent(
                 DetailPhoto(
                     url = detail.imageUrl,
                     examplePhoto = examplePhoto,
-                    contentDescription = "Foto del reporte de ${detail.category.name}",
+                    contentDescription = "Fotografía adjunta",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().clickable(onClickLabel = "Ampliar foto") {
                         photoOpen = true
@@ -214,45 +224,21 @@ internal fun DetailContent(
                 PriorityChip(detail.priority)
                 StatusChip(detail.status)
             }
+            if (onCorrect != null) {
+                EcoSecondaryButton(
+                    text = if (savingCategory) "Guardando corrección…" else "Corregir tipo de residuo",
+                    onClick = onCorrect,
+                    enabled = !savingCategory,
+                    fullWidth = true,
+                )
+            }
+            correctionMessage?.let { Text(it, style = EcoType.bodyMd) }
 
             SectionTitle("Estado")
             Timeline(detail = detail, dateFormat = dateFormat)
 
             SectionTitle("Ubicación")
-            exampleArea?.let { Text(it, style = EcoType.bodyMd) }
-            LocationCard(detail = detail, onOpenMap = onOpenMap)
-
-            val visibleLabels = detail.aiLabels.spanishVisionLabels()
-            if (visibleLabels.isNotEmpty()) {
-                Surface(
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    shape = EcoShape.lg,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(EcoSpacing.md)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                EcoIcons.AutoAwesome,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                            )
-                            Spacer(Modifier.width(EcoSpacing.sm))
-                            Text(
-                                text = "Analizado con IA",
-                                style = EcoType.titleMd,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            )
-                        }
-                        Spacer(Modifier.height(EcoSpacing.xs))
-                        Text(
-                            text = visibleLabels.take(3).joinToString(" · ") { "${it.text} (${(it.confidence * 100).toInt()} %)" },
-                            style = EcoType.bodySm,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
-                    }
-                }
-            }
+            LocationCard(detail = detail, onOpenMap = onOpenMap, exampleArea = exampleArea)
 
             if (!detail.notes.isNullOrBlank()) {
                 SectionTitle("Notas")
@@ -265,7 +251,6 @@ internal fun DetailContent(
 
             SectionTitle("Prioridad")
             Text("Severidad ${detail.severity.label} · Puntaje ${detail.priorityScore}/100", style = EcoType.bodyMd)
-            if (exampleArea == null) com.ecosoft.app.ui.common.ReportAssistant(detail = detail)
             Text(
                 text = priorityReason,
                 style = EcoType.bodyMd,
@@ -305,7 +290,8 @@ private fun DetailPhoto(
 
 @Composable
 private fun Timeline(detail: ReportDetail, dateFormat: SimpleDateFormat) {
-    val reached = detail.timeline.map { it.toStatus }.toSet()
+    val statuses = detail.timeline.filter { it.categoryChange == null }
+    val reached = statuses.map { it.toStatus }.toSet()
     val steps = listOf(
         ReportStatus.PENDING to "Reporte recibido",
         ReportStatus.IN_ATTENTION to "En atención",
@@ -313,7 +299,7 @@ private fun Timeline(detail: ReportDetail, dateFormat: SimpleDateFormat) {
     )
     Column(verticalArrangement = Arrangement.spacedBy(EcoSpacing.sm)) {
         steps.forEachIndexed { index, (status, label) ->
-            val event = detail.timeline.lastOrNull { it.toStatus == status }
+            val event = statuses.lastOrNull { it.toStatus == status }
             val isReached = status in reached
             Row(verticalAlignment = Alignment.Top) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -368,72 +354,25 @@ private fun Timeline(detail: ReportDetail, dateFormat: SimpleDateFormat) {
                 }
             }
         }
+        detail.timeline.forEach { event ->
+            event.categoryChange?.let { change ->
+                Text("Tipo corregido · ${change.previousName} → ${change.newName}", style = EcoType.bodySm)
+                Text(dateFormat.format(Date(event.createdAtEpochMs)), style = EcoType.caption)
+            }
+        }
     }
 }
 
+
 @Composable
-private fun LocationCard(detail: ReportDetail, onOpenMap: (Double, Double) -> Unit) {
+private fun LocationCard(detail: ReportDetail, onOpenMap: (Double, Double) -> Unit, exampleArea: String?) {
     EcoCard(modifier = Modifier.fillMaxWidth()) {
-        if (detail.extentEnd != null) Text(
-            "La acumulación se extiende a lo largo del tramo marcado.",
-            style = EcoType.bodySm,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        com.ecosoft.app.ui.map.ReportPlacePreview(detail.location, detail.extentEnd, Modifier.fillMaxWidth().height(165.dp))
+        com.ecosoft.app.ui.map.ReportAddressLines(detail.location, detail.extentEnd, fallback = exampleArea)
+        com.ecosoft.app.core.designsystem.component.EcoTextAction(
+            text = "Ver en el mapa",
+            onClick = { onOpenMap(detail.location.latitude, detail.location.longitude) },
         )
-        val markerColor = MaterialTheme.colorScheme.error.toArgb()
-        EcoMapView(
-            initialViewport = MapViewport(
-                north = detail.location.latitude + 0.003,
-                south = detail.location.latitude - 0.003,
-                east = detail.location.longitude + 0.003,
-                west = detail.location.longitude - 0.003,
-                zoom = 16f,
-            ),
-            interactive = false,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(160.dp)
-                .semantics {
-                    contentDescription = "Ubicación aproximada del reporte de ${detail.category.name}"
-                },
-            onMapReady = { map -> map.addReportMarker(detail, markerColor) },
-        )
-        Text(
-            text = "© OpenStreetMap contributors",
-            style = EcoType.caption,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-        Spacer(Modifier.height(EcoSpacing.sm))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                EcoIcons.MyLocation,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.tertiary,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(EcoSpacing.sm))
-            Text(
-                text = "%.6f, %.6f".format(
-                    Locale.ROOT,
-                    detail.location.latitude,
-                    detail.location.longitude,
-                ),
-                style = EcoType.caption,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            com.ecosoft.app.core.designsystem.component.EcoTextAction(
-                text = "Ver en el mapa",
-                onClick = { onOpenMap(detail.location.latitude, detail.location.longitude) },
-            )
-        }
-        detail.location.accuracyM?.let { accuracy ->
-            Text(
-                text = "Precisión ±${accuracy.toInt()} m",
-                style = EcoType.caption,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }
 
@@ -459,27 +398,4 @@ private fun streamEnumFor(code: String): WasteStream = when (code) {
     "organico" -> WasteStream.ORGANICO
     "peligroso" -> WasteStream.PELIGROSO
     else -> WasteStream.ESPECIAL
-}
-
-/** Static mini-map marker (the detail card owns the single overlay). */
-private fun MapView.addReportMarker(detail: ReportDetail, color: Int) {
-    if (overlays.any { it is Marker }) return
-    drawReportExtent(detail, color)
-    overlays.add(
-        Marker(this).apply {
-            position = GeoPoint(detail.location.latitude, detail.location.longitude)
-            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-            icon = BitmapDrawable(
-                resources,
-                MapMarkerPainter.pin(
-                    context = context,
-                    color = color,
-                    label = detail.category.name.take(1).uppercase(),
-                ),
-            )
-            setInfoWindow(null)
-            setOnMarkerClickListener { _, _ -> true }
-        },
-    )
-    invalidate()
 }

@@ -178,6 +178,7 @@ export function serializeReportSummary(
 }
 
 export interface ReportDetailResponse extends Omit<ReportSummaryResponse, 'thumbUrl'> {
+  readonly canEditCategory: boolean;
   readonly clientUuid: string;
   readonly imageUrl: string;
   readonly thumbUrl: string;
@@ -206,6 +207,8 @@ export function serializeReportDetail(
 ): ReportDetailResponse {
   const canSeeNotes = viewer.isMunicipal || viewer.userId === report.userId;
   const base: ReportDetailResponse = {
+    canEditCategory:
+      !viewer.isMunicipal && viewer.userId === report.userId && report.status === 'pendiente',
     id: report.id,
     clientUuid: report.clientUuid,
     category: serializeCategorySummary(report.category),
@@ -251,6 +254,7 @@ export interface HistoryEntryResponse {
   readonly toStatus: string;
   readonly changedBy: string;
   readonly note: string | null;
+  readonly categoryChange?: HistoryRecord['categoryChange'];
   readonly createdAt: string;
 }
 
@@ -261,6 +265,7 @@ export function serializeHistoryEntry(entry: HistoryRecord): HistoryEntryRespons
     toStatus: entry.toStatus,
     changedBy: entry.changedBy,
     note: entry.note,
+    ...(entry.categoryChange === undefined ? {} : { categoryChange: entry.categoryChange }),
     createdAt: entry.createdAt.toISOString(),
   };
 }

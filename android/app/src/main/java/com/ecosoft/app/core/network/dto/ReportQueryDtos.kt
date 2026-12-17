@@ -56,7 +56,22 @@ data class StatusEventDto(
     val note: String? = null,
     val createdAt: String,
     val changedBy: String? = null,
+    val categoryChange: CategoryChangeDto? = null,
 )
+
+@Serializable
+data class CategorySnapshotDto(val id: Int, val name: String)
+
+@Serializable
+data class CategoryChangeDto(
+    val previousCategory: CategorySnapshotDto,
+    val newCategory: CategorySnapshotDto,
+    val previousPriorityScore: Double,
+    val newPriorityScore: Double,
+)
+
+@Serializable
+data class CorrectReportCategoryRequest(val categoryId: Int, val expectedCategoryId: Int)
 
 @Serializable
 data class ClusterDto(
@@ -88,6 +103,7 @@ data class ReportDetailDto(
     val notes: String? = null,
     val statusHistory: List<StatusEventDto> = emptyList(),
     val nearestZone: NearestZoneDto? = null,
+    val canEditCategory: Boolean = false,
 )
 
 fun CategoryRefDto.toDomain(): com.ecosoft.app.domain.model.CategoryRef =
@@ -154,6 +170,7 @@ fun ReportDetailDto.toReportDetail(mediaUrl: (String?) -> String?): com.ecosoft.
         clusterRadiusM = cluster?.radiusM ?: 75,
         aiLabels = aiLabels.map { com.ecosoft.app.domain.model.DetectedLabel(it.text, it.confidence) },
         aiSuggested = aiSuggested,
+        canEditCategory = canEditCategory,
         notes = notes,
         timeline = statusHistory.map { event ->
             com.ecosoft.app.domain.model.StatusEvent(
@@ -162,6 +179,14 @@ fun ReportDetailDto.toReportDetail(mediaUrl: (String?) -> String?): com.ecosoft.
                 note = event.note,
                 createdAtEpochMs = parseInstant(event.createdAt),
                 changedBy = event.changedBy,
+                categoryChange = event.categoryChange?.let { change ->
+                    com.ecosoft.app.domain.model.CategoryChange(
+                        previousName = change.previousCategory.name,
+                        newName = change.newCategory.name,
+                        previousPriorityScore = change.previousPriorityScore,
+                        newPriorityScore = change.newPriorityScore,
+                    )
+                },
             )
         },
         nearestZone = nearestZone?.toDomain(),

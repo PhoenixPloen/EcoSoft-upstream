@@ -68,6 +68,9 @@ describeDb('database migrations and seed (integration)', () => {
       '014_exposure_geometries.sql',
       '015_recompute_health_priorities.sql',
       '016_san_marcos_pilot_zones.sql',
+      '017_report_category_history.sql',
+      '018_lima_oeste_zones.sql',
+      '019_published_recycling_points.sql',
     ]);
     for (const row of migrations.rows) {
       expect(row.checksum).toMatch(/^[0-9a-f]{64}$/);
@@ -95,18 +98,18 @@ describeDb('database migrations and seed (integration)', () => {
     );
     const users = await query<{ count: number }>('SELECT count(*)::int AS count FROM users');
     const zones = await query<{ count: number }>(
-      'SELECT count(*)::int AS count FROM sensitive_zones',
+      "SELECT count(*)::int AS count FROM sensitive_zones WHERE source_ref LIKE 'osm:%'",
     );
     const recyclingPoints = await query<{ count: number }>(
-      'SELECT count(*)::int AS count FROM recycling_points',
+      'SELECT count(*)::int AS count FROM recycling_points WHERE source_url IS NOT NULL',
     );
     const reports = await query<{ count: number }>('SELECT count(*)::int AS count FROM reports');
 
     expect(streams.rows[0]?.count).toBe(5);
     expect(categories.rows[0]?.count).toBe(12);
     expect(users.rows[0]?.count).toBe(2);
-    expect(zones.rows[0]?.count).toBe(12);
-    expect(recyclingPoints.rows[0]?.count).toBe(3);
+    expect(zones.rows[0]?.count).toBeGreaterThan(300);
+    expect(recyclingPoints.rows[0]?.count).toBe(4);
     expect(reports.rows[0]?.count).toBe(12);
 
     const catalog = await query<{
@@ -509,6 +512,90 @@ describeDb('D3 reports, media, priority and zones (integration)', () => {
       .expect(413);
     expect(huge.body.code).toBe('UPLOAD_TOO_LARGE');
   }, 90_000);
+
+  it('corrects only the owner’s pending report and records the recomputed priority once', async () => {
+    const key = await putImage(citizenId, await makeJpeg(400, 300));
+    const before = await request(app)
+      .post('/v1/reports')
+      .set('Authorization', `Bearer ${citizenToken}`)
+      .send(
+        body({ categoryId: 12, imageKey: key, latitude: -12.056, longitude: -77.085, severity: 1 }),
+      )
+      .expect(201);
+    const id = before.body.id as string;
+    const endpoint = `/v1/reports/${id}/category`;
+    const input = { categoryId: 1, expectedCategoryId: 12 };
+    await request(app)
+      .patch(endpoint)
+      .set('Authorization', `Bearer ${otherCitizenToken}`)
+      .send(input)
+      .expect(403);
+    await request(app)
+      .patch(endpoint)
+      .set('Authorization', `Bearer ${municipalToken}`)
+      .send(input)
+      .expect(403);
+    const corrected = await request(app)
+      .patch(endpoint)
+      .set('Authorization', `Bearer ${citizenToken}`)
+      .send(input)
+      .expect(200);
+    expect(corrected.body).toMatchObject({
+      category: { id: 1 },
+      status: 'pendiente',
+      canEditCategory: true,
+      aiSuggested: false,
+      priority: { level: 'alta', score: 78 },
+    });
+    expect(corrected.body.statusHistory).toHaveLength(2);
+    const history = await request(app)
+      .get(`/v1/reports/${id}/history`)
+      .set('Authorization', `Bearer ${municipalToken}`)
+      .expect(200);
+    expect(history.body[1].categoryChange).toMatchObject({
+      previousCategory: { id: 12 },
+      newCategory: { id: 1 },
+      newPriorityScore: 78,
+    });
+    const retry = await request(app)
+      .patch(endpoint)
+      .set('Authorization', `Bearer ${citizenToken}`)
+      .send(input)
+      .expect(200);
+    expect(retry.body.statusHistory).toHaveLength(2);
+    await request(app)
+      .patch(endpoint)
+      .set('Authorization', `Bearer ${citizenToken}`)
+      .send({ categoryId: 8, expectedCategoryId: 12 })
+      .expect(409);
+    await request(app)
+      .patch(`/v1/reports/${id}/status`)
+      .set('Authorization', `Bearer ${municipalToken}`)
+      .send({ status: 'en_atencion' })
+      .expect(200);
+    await request(app)
+      .patch(endpoint)
+      .set('Authorization', `Bearer ${citizenToken}`)
+      .send({ categoryId: 12, expectedCategoryId: 1 })
+      .expect(409);
+  });
+
+  it('lists published recycling stations near San Marcos for a guest', async () => {
+    const result = await request(app)
+      .get('/v1/recycling-points/published?bbox=-77.106,-12.077,-77.066,-12.040')
+      .expect(200);
+    expect(result.body).toHaveLength(4);
+    expect(result.body).toContainEqual(
+      expect.objectContaining({
+        name: expect.stringContaining('Promart'),
+        acceptedCategoryIds: expect.arrayContaining([8, 12]),
+        sourceUrl: expect.stringContaining('reciclaconsciente.pe'),
+      }),
+    );
+    expect(result.body).not.toContainEqual(
+      expect.objectContaining({ createdBy: expect.anything() }),
+    );
+  });
 
   it('clusters nearby reports and keeps resolved reports in historical recurrence', async () => {
     const at = { latitude: 4.6, longitude: -74.2 };

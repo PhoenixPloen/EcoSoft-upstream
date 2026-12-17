@@ -1,5 +1,13 @@
 package com.ecosoft.app.ui.map
 
+import com.ecosoft.app.ui.capture.RecyclingPoint
+import com.ecosoft.app.ui.capture.RecyclingPointInfo
+import com.ecosoft.app.ui.capture.RecyclingPointsViewModel
+import com.ecosoft.app.ui.capture.addRecyclingMarker
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+import retrofit2.HttpException
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -142,6 +150,7 @@ private fun MapCanvas(
     viewModel: MapViewModel,
     onStartCapture: () -> Unit,
     citizen: Boolean,
+    recycling: RecyclingPointsViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel(),
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -216,6 +225,52 @@ private fun MapCanvas(
     var exampleId by rememberSaveable { mutableStateOf<Int?>(null) }
     var fullExample by rememberSaveable { mutableStateOf(false) }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
+    var recyclingVisible by rememberSaveable { mutableStateOf(false) }
+    var recyclingPoints by remember { mutableStateOf<List<RecyclingPoint>>(emptyList()) }
+    var recyclingError by remember { mutableStateOf(false) }
+    var recyclingLoading by remember { mutableStateOf(false) }
+    var selectedRecycling by remember { mutableStateOf<RecyclingPoint?>(null) }
+    LaunchedEffect(recyclingVisible, state.viewport) {
+        recyclingError = false
+        if (!recyclingVisible) {
+            recyclingPoints = emptyList()
+            recyclingLoading = false
+            return@LaunchedEffect
+        }
+        recyclingLoading = true
+        delay(450)
+        val viewport = state.viewport
+        val bbox = listOf(viewport.west, viewport.south, viewport.east, viewport.north).joinToString(",")
+        val result = try {
+            withTimeoutOrNull(10_000) { recycling.forMap(bbox) }
+        } catch (_: IOException) {
+            null
+        } catch (_: HttpException) {
+            null
+        }
+        recyclingPoints = result.orEmpty()
+        recyclingError = result == null
+        recyclingLoading = false
+    }
+    androidx.compose.runtime.DisposableEffect(mapView, recyclingPoints, recyclingVisible) {
+        val map = mapView
+        val markers = if (recyclingVisible && map != null) recyclingPoints.map { point ->
+            map.addRecyclingMarker(point) { selectedRecycling = point }
+        } else emptyList()
+        map?.invalidate()
+        onDispose {
+            map?.overlays?.removeAll(markers.toSet())
+            map?.invalidate()
+        }
+    }
+    selectedRecycling?.let { point ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { selectedRecycling = null },
+            title = { Text(point.name) },
+            text = { Column { RecyclingPointInfo(point) } },
+            confirmButton = { TextButton(onClick = { selectedRecycling = null }) { Text("Cerrar") } },
+        )
+    }
     val currentPosition = if (hasLocationPermission) state.userPosition else null
     val samples = if (citizen && !state.heatEnabled && state.reportFilters.status != ReportStatus.RESOLVED) {
         mapExamples.filter { it.matches(state.filters, state.reportFilters) }
@@ -341,6 +396,15 @@ private fun MapCanvas(
             onOpenFilters = { filtersOpen = true },
             heatEnabled = state.heatEnabled,
             onHeatToggle = viewModel::toggleHeat,
+            recyclingVisible = recyclingVisible,
+            onRecyclingToggle = { recyclingVisible = !recyclingVisible },
+            recyclingStatus = when {
+                !recyclingVisible -> null
+                recyclingLoading -> "Buscando puntos de reciclaje…"
+                recyclingError -> "No pudimos cargar los puntos. Desactiva y vuelve a activar Reciclaje."
+                recyclingPoints.isEmpty() -> "No hay puntos de reciclaje en esta área."
+                else -> "R · Puntos de reciclaje"
+            },
         )
         Box(
         modifier = Modifier
@@ -583,6 +647,9 @@ private fun MapControls(
     onOpenFilters: () -> Unit,
     heatEnabled: Boolean,
     onHeatToggle: () -> Unit,
+    recyclingVisible: Boolean,
+    onRecyclingToggle: () -> Unit,
+    recyclingStatus: String?,
 ) {
     val scheme = MaterialTheme.colorScheme
     Column(
@@ -631,9 +698,14 @@ private fun MapControls(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    com.ecosoft.app.core.designsystem.component.FilterPill(
+                        "Reciclaje", recyclingVisible, onRecyclingToggle,
+                        modifier = Modifier.padding(end = EcoSpacing.xs),
+                    )
                     Text("Mapa de calor", style = EcoType.labelLg, modifier = Modifier.weight(1f))
                     androidx.compose.material3.Switch(checked = heatEnabled, onCheckedChange = { onHeatToggle() })
                 }
+                recyclingStatus?.let { Text(it, style = EcoType.caption, color = scheme.onSurfaceVariant) }
             }
         }
     }
@@ -730,11 +802,8 @@ private fun MapFilterDialog(
                             { filters = filters.copy(days = days) })
                     }
                 }
-                FilterGroup("Zona sensible") {
-                    MapFilterOption("Cualquier zona", filters.zoneId == null, { filters = filters.copy(zoneId = null) })
-                    zones.zones.filter { it.isActive }.forEach { zone ->
-                        MapFilterOption(zone.name, filters.zoneId == zone.id, { filters = filters.copy(zoneId = zone.id) })
-                    }
+                com.ecosoft.app.ui.zones.ZoneFilterPicker(zones.zones, filters.zoneId) { id ->
+                    filters = filters.copy(zoneId = id)
                 }
                 if (zones.loading) Text("Cargando zonas…", style = EcoType.bodySm)
                 if (zones.error != null) EcoTextAction("Volver a cargar zonas", zonesViewModel::load)

@@ -97,6 +97,12 @@ export function createRecyclingPointsRouter(deps: RecyclingPointsRouterDeps): Ro
 
   const router = Router();
 
+  router.get('/recycling-points/published', async (req, res) => {
+    const query = parseRequest(RecyclingPointsQuerySchema, req.query);
+    if (query.bbox === undefined) throw fieldError('bbox', 'must be supplied');
+    res.status(200).json(await service.list({ bbox: parseBbox(query.bbox), publishedOnly: true }));
+  });
+
   router.get('/recycling-points', requireAuth, async (req, res) => {
     const query = parseRequest(RecyclingPointsQuerySchema, req.query);
     const bbox = query.bbox === undefined ? undefined : parseBbox(query.bbox);

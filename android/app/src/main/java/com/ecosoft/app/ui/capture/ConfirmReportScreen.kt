@@ -3,9 +3,10 @@ package com.ecosoft.app.ui.capture
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,15 +26,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -54,10 +53,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,21 +63,18 @@ import com.ecosoft.app.core.designsystem.component.EcoPrimaryButton
 import com.ecosoft.app.core.designsystem.component.EcoSecondaryButton
 import com.ecosoft.app.core.designsystem.component.EcoTextAction
 import com.ecosoft.app.core.designsystem.component.EcoTextField
-import com.ecosoft.app.domain.model.spanishVisionLabels
 import com.ecosoft.app.core.designsystem.component.SeveritySelector
-import com.ecosoft.app.core.designsystem.component.StepIndicator
-import com.ecosoft.app.core.designsystem.component.StreamBadge
 import com.ecosoft.app.core.designsystem.icon.EcoIcons
 import com.ecosoft.app.core.designsystem.theme.EcoShape
 import com.ecosoft.app.core.designsystem.theme.EcoSpacing
 import com.ecosoft.app.core.designsystem.theme.EcoTheme
 import com.ecosoft.app.core.designsystem.theme.EcoType
 import com.ecosoft.app.core.designsystem.theme.streamFor
-import com.ecosoft.app.domain.capture.CaptureDraftValidator
-import com.ecosoft.app.domain.model.CategorySuggestion
-import com.ecosoft.app.domain.model.Priority
 import com.ecosoft.app.domain.model.ReportCategory
-import com.ecosoft.app.domain.model.StreamInfo
+import com.ecosoft.app.domain.model.GeoPoint
+import com.ecosoft.app.ui.map.ReportPlace
+import com.ecosoft.app.ui.map.ReportPlacePreview
+import com.ecosoft.app.ui.map.rememberReportPlace
 import java.io.File
 
 /**
@@ -88,7 +82,6 @@ import java.io.File
  * above scrolls. Errors stay inline or in the snackbar, never a dialog.
  */
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
 fun ConfirmReportScreen(
     onBack: () -> Unit,
     onRetake: () -> Unit,
@@ -142,250 +135,209 @@ fun ConfirmReportScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = EcoSpacing.page)
-                .padding(top = EcoSpacing.sm, bottom = EcoSpacing.page),
-            verticalArrangement = Arrangement.spacedBy(EcoSpacing.md),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        EcoIcons.Back,
-                        contentDescription = "Volver",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
+    val steps = ReportFormStep.entries
+    var stepIndex by rememberSaveable { mutableStateOf(0) }
+    val step = steps[stepIndex]
+    val draft = state.draft
+    val start = draft?.let { d ->
+        d.latitude?.let { lat -> d.longitude?.let { lng -> GeoPoint(lat, lng, d.accuracyM, 0) } }
+    }
+    val end = draft?.extentEnd
+    val startPlace = rememberReportPlace(start)
+    val endPlace = rememberReportPlace(end)
+    val categories = state.catalog?.categories.orEmpty()
+    val category = state.selectedCategory
+    val back: () -> Unit = { if (stepIndex > 0) stepIndex-- else onBack() }
+    BackHandler(enabled = stepIndex > 0 && !state.sending, onBack = back)
+
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow).statusBarsPadding().imePadding()) {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = EcoSpacing.page)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = back, enabled = !state.sending) {
+                        Icon(EcoIcons.Back, contentDescription = "Volver")
+                    }
+                    Text("Nuevo reporte", style = EcoType.headlineLg)
                 }
-                Column(modifier = Modifier.padding(start = EcoSpacing.sm)) {
-                    StepIndicator(currentStep = 2, totalSteps = 2)
-                    Text(
-                        text = "Nuevo reporte",
-                        style = EcoType.headlineMd,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
+                ReportFormProgress(stepIndex) { target -> if (!state.sending) stepIndex = target }
             }
+        }
 
-            PhotoSection(
-                path = state.draft?.thumbPath ?: state.draft?.imagePath,
-                onChange = onRetake,
-            )
-
-            if (state.draft != null) {
-                SectionTitle("Tipo de residuo")
-                val categories = state.catalog?.categories.orEmpty()
-                when {
-                    state.catalogError != null -> CatalogError(
-                        message = state.catalogError.orEmpty(),
-                        onRetry = viewModel::retryCatalog,
-                    )
-                    categories.isEmpty() -> Text("Cargando tipos de residuos…", style = EcoType.bodySm)
-                    else -> {
-                        EcoSecondaryButton(
-                            text = state.selectedCategory?.let { "Cambiar tipo · ${it.name}" }
-                                ?: "Elegir tipo de residuo",
-                            enabled = !state.sending,
-                            fullWidth = true,
-                            onClick = { pickingCategory = true },
-                        )
-                        com.ecosoft.app.ui.common.ReportAssistant(
-                            category = state.selectedCategory?.name,
-                            categories = categories,
-                            onChooseCategory = viewModel::selectCategory,
-                        )
-                        SuggestionCard(
-                            labels = state.labels,
-                            suggestions = state.suggestions,
-                            categories = categories,
-                            labeling = state.labeling,
-                            selectedId = state.draft?.categoryId,
-                            onUse = viewModel::selectCategory,
-                        )
-                        state.selectedCategory?.let { category ->
-                            Column(Modifier.fillMaxWidth().animateContentSize(tween(180))) {
-                                StreamSection(category)
+        Crossfade(
+            targetState = step,
+            animationSpec = tween(160),
+            label = "Paso del reporte",
+            modifier = Modifier.weight(1f),
+        ) { page ->
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(horizontal = EcoSpacing.page, vertical = EcoSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(EcoSpacing.md),
+            ) {
+                if (draft == null) {
+                    Text(if (state.loading) "Preparando tu reporte…" else "No encontramos el borrador.", style = EcoType.bodyMd)
+                } else when (page) {
+                    ReportFormStep.WASTE -> {
+                        PhotoSection(draft.thumbPath ?: draft.imagePath, onRetake)
+                        SectionTitle("¿Qué residuo encontraste?")
+                        when {
+                            state.catalogError != null -> CatalogError(state.catalogError.orEmpty(), viewModel::retryCatalog)
+                            categories.isEmpty() -> Text("Cargando tipos de residuo…", style = EcoType.bodyMd)
+                            else -> {
+                                WasteChoices(categories, category, viewModel::selectCategory) { pickingCategory = true }
+                                val suggestion = state.suggestions.firstOrNull()?.let { guess ->
+                                    categories.firstOrNull { it.slug == guess.categorySlug }
+                                }
+                                if (category == null && suggestion != null) {
+                                    Surface(shape = EcoShape.md, color = MaterialTheme.colorScheme.secondaryContainer) {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(EcoSpacing.md),
+                                            horizontalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(EcoIcons.AutoAwesome, null, Modifier.size(20.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Sugerencia de la foto", style = EcoType.labelMd)
+                                                Text(suggestion.name, style = EcoType.titleMd)
+                                            }
+                                            EcoTextAction("Usar", { viewModel.selectCategory(suggestion) })
+                                        }
+                                    }
+                                }
+                                category?.let { SafetyNote(it) }
                             }
                         }
                     }
-                }
-            }
-
-            if (state.draft != null) {
-                LocationSection(
-                    selected = state.hasLocation,
-                    accuracyM = state.draft?.accuracyM,
-                    loading = state.locationLoading,
-                    error = when {
-                        locationPermissionDenied && !state.hasLocation && !hasLocationPermission() ->
-                            "El permiso de ubicación está desactivado. Puedes marcar el punto en el mapa."
-                        hasLocationPermission() -> state.locationError
-                        else -> null
-                    },
-                    enabled = !state.sending,
-                    onPick = { pickingLocation = true },
-                    onRefresh = {
-                        if (hasLocationPermission()) {
-                            viewModel.refreshLocation()
-                        } else {
-                            requestLocation()
+                    ReportFormStep.LOCATION -> {
+                        SectionTitle("¿Dónde está la acumulación?")
+                        LocationSection(
+                            start = start,
+                            end = end,
+                            startPlace = startPlace,
+                            endPlace = endPlace,
+                            loading = state.locationLoading,
+                            error = when {
+                                locationPermissionDenied && start == null && !hasLocationPermission() ->
+                                    "Puedes elegir el lugar en el mapa."
+                                hasLocationPermission() -> state.locationError
+                                else -> null
+                            },
+                            enabled = !state.sending,
+                            onPick = { pickingLocation = true },
+                            onRefresh = { if (hasLocationPermission()) viewModel.refreshLocation() else requestLocation() },
+                        )
+                        if (start != null) {
+                            EcoCard(modifier = Modifier.fillMaxWidth()) {
+                                Text("¿Se extiende por la calle?", style = EcoType.titleMd)
+                                Text(
+                                    if (end == null) "Si ocupa más de un punto, marca dónde termina."
+                                    else "La franja del mapa muestra el tramo aproximado entre ambos puntos.",
+                                    style = EcoType.bodySm,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                EcoTextAction(if (end == null) "Marcar fin del tramo" else "Mover el final", {
+                                    extentError = false
+                                    pickingExtent = true
+                                }, enabled = !state.sending)
+                                if (end != null) EcoTextAction("Quitar final del tramo", viewModel::clearExtent, enabled = !state.sending)
+                            }
                         }
-                    },
-                )
-                if (state.hasLocation) {
-                    state.draft?.let {
-                        Text(
-                            text = "Coordenadas ${"%.6f".format(it.latitude)} · ${"%.6f".format(it.longitude)}",
-                            style = EcoType.caption, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        if (category?.stream?.code == "aprovechable" && start != null) {
+                            EcoCard(modifier = Modifier.fillMaxWidth()) {
+                                Text("Dónde reciclar", style = EcoType.titleMd)
+                                Text("Si el material es tuyo y está limpio, consulta dónde llevarlo.", style = EcoType.bodySm)
+                                EcoTextAction("Ver puntos de reciclaje", { showingRecycling = true })
+                            }
+                        }
+                    }
+                    ReportFormStep.REVIEW -> {
+                        SectionTitle("Revisa tu reporte")
+                        EcoCard(modifier = Modifier.fillMaxWidth()) {
+                            ReviewRow("Residuo", category?.name ?: "Por elegir", EcoIcons.Info) { stepIndex = 0 }
+                            ReviewRow(
+                                if (end == null) "Ubicación" else "Inicio del tramo",
+                                startPlace.address ?: if (start != null) "Punto marcado en el mapa" else "Por elegir",
+                                EcoIcons.Location,
+                            ) { stepIndex = 1 }
+                            if (end != null) {
+                                ReviewRow("Fin del tramo", endPlace.address ?: "Punto B marcado", EcoIcons.Map) { stepIndex = 1 }
+                            }
+                        }
+                        SectionTitle("¿Qué tan grave parece?")
+                        Text("Baja si es pequeña. Media si ocupa parte del paso. Alta si hay peligro inmediato o bloquea el paso.",
+                            style = EcoType.bodyMd, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        SeveritySelector(draft.severity, viewModel::selectSeverity, modifier = Modifier.fillMaxWidth())
+                        EcoTextField(
+                            value = draft.notes.orEmpty(),
+                            onValueChange = viewModel::updateNotes,
+                            label = "Observaciones (opcional)",
+                            placeholder = "Por ejemplo, frente a la entrada del parque.",
+                            singleLine = false,
+                            minLines = 3,
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                        val end = it.extentEnd
-                        Text(
-                            if (end == null) "Si la acumulación abarca parte de la calle, indica dónde termina."
-                            else "Tramo marcado hasta ${"%.5f".format(end.latitude)}, ${"%.5f".format(end.longitude)}.",
-                            style = EcoType.bodySm,
-                        )
-                        EcoTextAction(
-                            text = if (end == null) "Marcar fin del tramo" else "Editar fin del tramo",
-                            onClick = { if (!state.sending) { extentError = false; pickingExtent = true } },
-                        )
-                        if (end != null && !state.sending) EcoTextAction("Dejar solo el punto inicial", viewModel::clearExtent)
                     }
                 }
-            }
-            val recyclable = state.selectedCategory?.takeIf { it.stream.code == "aprovechable" }
-            if (recyclable != null && state.hasLocation) {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    shape = EcoShape.md,
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(EcoSpacing.md)) {
-                        Text("Dónde reciclar", style = EcoType.titleMd)
-                        Text("Si el material es tuyo y está limpio, consulta dónde llevarlo.", style = EcoType.bodySm)
-                        EcoTextAction("Buscar puntos cercanos", { showingRecycling = true })
-                    }
-                }
-            }
-            if (state.draft != null) {
-                SectionTitle("Percepción de la acumulación")
-                state.selectedCategory?.let { category ->
-                    Text(
-                        text = "Sugerencia para este residuo: ${category.defaultSeverity.label}. Ajusta según lo que veas.",
-                        style = EcoType.labelMd,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                Text(
-                    text = "Indica lo que observas. Tu valoración aporta hasta 5 puntos a la prioridad municipal.",
-                    style = EcoType.bodySm,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                SeveritySelector(
-                    selected = state.draft?.severity ?: com.ecosoft.app.domain.model.Severity.LOW,
-                    onSelect = viewModel::selectSeverity,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                SectionTitle("Observaciones (opcional)")
-                EcoTextField(
-                    value = state.draft?.notes.orEmpty(),
-                    onValueChange = viewModel::updateNotes,
-                    label = "Describe lo que ves",
-                    placeholder = "Frente al parque, lleva tres días.",
-                    singleLine = false,
-                    minLines = 3,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    text = "${state.draft?.notes?.length ?: 0}/${CaptureDraftValidator.MAX_NOTES}",
-                    style = EcoType.caption,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.End),
-                )
             }
         }
 
         SnackbarHost(hostState = snackbar)
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 3.dp,
-        ) {
+        Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
             Column(
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .padding(EcoSpacing.page),
+                Modifier.navigationBarsPadding().padding(horizontal = EcoSpacing.page, vertical = EcoSpacing.sm),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (guest && state.draft != null) {
+                val advancing = stepIndex < steps.lastIndex
+                val canAdvance = guest || when (step) {
+                    ReportFormStep.WASTE -> category != null
+                    ReportFormStep.LOCATION -> start != null
+                    ReportFormStep.REVIEW -> false
+                }
+                if (guest && !advancing) {
                     Text(
-                        "El reporte quedará en este celular. Para enviarlo, inicia sesión y revísalo en Reportes guardados.",
+                        "Puedes enviarlo desde Reportes guardados cuando inicies sesión.",
                         style = EcoType.bodySm,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = EcoSpacing.sm),
                     )
                 }
-                val requirement = when {
-                    guest || state.sending || state.loading || state.draft == null -> null
-                    !state.hasLocation -> "Marca el lugar del reporte para continuar"
-                    state.catalogError != null -> "Vuelve a cargar los tipos de residuos"
-                    state.catalog != null && state.draft?.categoryId == null -> "Elige el tipo de residuo"
-                    else -> null
-                }
-                if (requirement != null) {
-                    Text(
-                        text = requirement,
-                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = EcoSpacing.sm),
-                        style = EcoType.bodySm,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
                 EcoPrimaryButton(
                     text = when {
+                        advancing -> "Siguiente"
                         guest -> "Guardar en este celular"
                         state.sending -> "Guardando reporte…"
                         else -> "Enviar reporte"
                     },
                     onClick = {
-                        if (guest) viewModel.saveLocal(onSavedLocal)
-                        else viewModel.submit(onCreated, onQueued, onSavedLocal)
+                        when {
+                            advancing -> stepIndex++
+                            guest -> viewModel.saveLocal(onSavedLocal)
+                            else -> viewModel.submit(onCreated, onQueued, onSavedLocal)
+                        }
                     },
-                    enabled = !state.sending && if (guest) state.draft != null else state.canSubmit && state.catalog != null,
+                    enabled = draft != null && !state.sending && when {
+                        advancing -> canAdvance
+                        guest -> true
+                        else -> state.canSubmit && state.catalog != null
+                    },
                     loading = state.sending,
                     fullWidth = true,
-                    emphasized = true,
                 )
-                if (!guest && state.draft != null && !state.sending) {
-                    EcoTextAction("Guardar borrador", { viewModel.saveLocal(onSavedLocal) })
+                if (draft != null && !state.sending && (advancing || !guest)) {
+                    EcoTextAction(if (guest) "Guardar en este celular" else "Guardar borrador", { viewModel.saveLocal(onSavedLocal) })
                 }
             }
         }
-
     }
 
-    if (showingRecycling) {
-        val draft = state.draft
-        val category = state.selectedCategory
-        val lat = draft?.latitude
-        val lng = draft?.longitude
-        if (lat != null && lng != null && category != null) {
-            RecyclingPointsDialog(
-                origin = com.ecosoft.app.domain.model.GeoPoint(lat, lng, null, 0),
-                category = category,
-                onDismiss = { showingRecycling = false },
-            )
-        }
+    if (showingRecycling && start != null && category != null) {
+        RecyclingPointsDialog(origin = start, category = category, onDismiss = { showingRecycling = false })
     }
-
-    if (pickingExtent) {
-        val draft = state.draft
+    if (pickingExtent && start != null) {
         ReportLocationPicker(
-            latitude = draft?.extentEnd?.latitude ?: draft?.latitude,
-            longitude = draft?.extentEnd?.longitude ?: draft?.longitude,
-            endOfExtent = true,
+            latitude = end?.latitude ?: start.latitude,
+            longitude = end?.longitude ?: start.longitude,
+            startOfExtent = start,
             error = if (extentError) "Marca el final a entre 5 metros y 2 kilómetros del inicio." else null,
             onDismiss = { pickingExtent = false },
             onConfirm = { latitude, longitude ->
@@ -394,11 +346,10 @@ fun ConfirmReportScreen(
             },
         )
     }
-
     if (pickingLocation) {
         ReportLocationPicker(
-            latitude = state.draft?.latitude,
-            longitude = state.draft?.longitude,
+            latitude = start?.latitude,
+            longitude = start?.longitude,
             onDismiss = { pickingLocation = false },
             onConfirm = { latitude, longitude ->
                 viewModel.selectLocation(latitude, longitude)
@@ -407,21 +358,10 @@ fun ConfirmReportScreen(
         )
     }
     if (pickingCategory) {
-        ModalBottomSheet(
-            onDismissRequest = { pickingCategory = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        ) {
-            Column(
-                Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState())
-                    .padding(horizontal = EcoSpacing.page, vertical = EcoSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
-            ) {
-                CategorySelector(state.catalog?.categories.orEmpty(), state.draft?.categoryId) {
-                    viewModel.selectCategory(it)
-                    pickingCategory = false
-                }
-            }
-        }
+        WasteCategorySheet(categories, category?.id, onDismiss = { pickingCategory = false }, onSelect = {
+            viewModel.selectCategory(it)
+            pickingCategory = false
+        })
     }
 }
 
@@ -437,7 +377,7 @@ private fun PhotoSection(path: String?, onChange: () -> Unit) {
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(200.dp),
+                .height(132.dp),
         ) {
             if (bitmap != null) {
                 Image(
@@ -477,101 +417,6 @@ private fun PhotoSection(path: String?, onChange: () -> Unit) {
 }
 
 @Composable
-private fun SuggestionCard(
-    labels: List<com.ecosoft.app.domain.model.DetectedLabel>,
-    suggestions: List<CategorySuggestion>,
-    categories: List<ReportCategory>,
-    labeling: Boolean,
-    selectedId: Int?,
-    onUse: (ReportCategory) -> Unit,
-) {
-    val visibleLabels = labels.spanishVisionLabels()
-    val top = suggestions.firstOrNull()?.let { suggestion ->
-        categories.firstOrNull { it.slug == suggestion.categorySlug }
-    }
-    Surface(
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        shape = EcoShape.lg,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(EcoSpacing.md)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    EcoIcons.AutoAwesome,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(EcoSpacing.sm))
-                Text(
-                    text = "Sugerencia IA",
-                    style = EcoType.titleMd,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                )
-            }
-            Spacer(Modifier.height(EcoSpacing.xs))
-            when {
-                labeling -> Text(
-                    text = "Analizando la foto en tu dispositivo…",
-                    style = EcoType.bodySm,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                )
-                visibleLabels.isEmpty() && top == null -> Text(
-                    text = "La foto no dio una coincidencia clara. Elige el residuo que observaste.",
-                    style = EcoType.bodySm,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                )
-                else -> {
-                    if (visibleLabels.isNotEmpty()) Text(
-                        text = visibleLabels.take(3).joinToString(" · ") { "${it.text} (${(it.confidence * 100).toInt()} %)" },
-                        style = EcoType.bodySm,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    )
-                    if (top != null) {
-                        Spacer(Modifier.height(EcoSpacing.sm))
-                        Text(
-                            text = "Parece ${top.name.lowercase()}",
-                            style = EcoType.bodyMd,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
-                        if (selectedId != top.id) {
-                            Spacer(Modifier.height(EcoSpacing.xs))
-                            Surface(
-                                onClick = { onUse(top) },
-                                shape = EcoShape.full,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.heightIn(min = 40.dp),
-                            ) {
-                                Text(
-                                    text = "Usar esta categoría",
-                                    style = EcoType.labelLg,
-                                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                                    modifier = Modifier.padding(
-                                        horizontal = EcoSpacing.md,
-                                        vertical = EcoSpacing.sm,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            if (!labeling) {
-                val hazardous = categories.firstOrNull { it.stream.code == "peligroso" }
-                if (hazardous != null && selectedId != hazardous.id) {
-                    EcoTextAction("Veo pilas u otro residuo peligroso", { onUse(hazardous) })
-                }
-                Text(
-                    "Confirma el material observado. La municipalidad recibe la prioridad calculada con el tipo y la ubicación.",
-                    style = EcoType.caption,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun CatalogError(message: String, onRetry: () -> Unit) {
     Column(
         modifier = Modifier
@@ -593,225 +438,187 @@ private fun CatalogError(message: String, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun CategorySelector(
-    categories: List<ReportCategory>,
-    selectedId: Int?,
-    onSelect: (ReportCategory) -> Unit,
-) {
-    SectionTitle("Tipo de residuo")
-    val grouped = categories.groupBy { it.stream.code }
-    val streamOrder = listOf("peligroso", "especial", "organico", "aprovechable", "no_aprovechable")
-    (streamOrder + grouped.keys).distinct().forEach { code ->
-        val group = grouped[code].orEmpty()
-        if (group.isEmpty()) return@forEach
-        Text(
-            text = group.first().stream.name,
-            style = EcoType.labelMd,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = EcoSpacing.xs),
-        )
-        group.chunked(2).forEach { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
-            ) {
-                row.forEach { category ->
-                    CategoryOption(
-                        category = category,
-                        selected = category.id == selectedId,
-                        onClick = { onSelect(category) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun CategoryOption(
-    category: ReportCategory,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val streamColors = EcoTheme.colors.streamFor(category.stream.colorToken)
-    Surface(
-        shape = EcoShape.md,
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        modifier = modifier
-            .heightIn(min = 64.dp)
-            .border(
-                width = if (selected) 2.dp else 1.dp,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.outlineVariant
-                },
-                shape = EcoShape.md,
-            )
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-    ) {
-        Column(
-            modifier = Modifier.padding(EcoSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+private fun SafetyNote(category: ReportCategory) {
+    if (category.stream.code == "peligroso") {
+        Surface(
+            color = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            shape = EcoShape.md,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .clip(EcoShape.full)
-                        .background(streamColors.color),
-                )
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    imageVector = iconFor(category.iconKey),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = category.name,
-                    style = EcoType.labelMd,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Column(Modifier.fillMaxWidth().padding(EcoSpacing.md)) {
+                Text("Posible residuo peligroso", style = EcoType.titleMd)
+                Text("Mantén distancia y evita tocar, mover o abrir el residuo.", style = EcoType.bodySm)
             }
+        }
+    } else if (category.requiresHandlingNote) {
+        EcoCard(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = "Prioridad referencial del material: ${category.referencePriority.label.lowercase()}",
-                style = EcoType.caption,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                category.handlingNote.orEmpty()
+                    .replace("punto RAEE autorizado", "punto autorizado para aparatos eléctricos y electrónicos"),
+                style = EcoType.bodySm,
             )
         }
     }
 }
 
+private enum class ReportFormStep(val label: String, val icon: ImageVector) {
+    WASTE("Residuo", EcoIcons.Photo),
+    LOCATION("Ubicación", EcoIcons.Location),
+    REVIEW("Revisar", EcoIcons.Check),
+}
+
 @Composable
-private fun StreamSection(category: ReportCategory) {
-    Column(verticalArrangement = Arrangement.spacedBy(EcoSpacing.xs)) {
-        StreamBadge(stream = streamEnumFor(category.stream.code))
-        Text(
-            text = "Corriente: ${category.stream.name} · ${category.stream.color}",
-            style = EcoType.bodySm,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (category.examples.isNotEmpty()) {
-            Text(
-                text = category.examples.take(3).joinToString(" · "),
-                style = EcoType.caption,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (category.stream.code == "peligroso") {
+private fun ReportFormProgress(currentIndex: Int, onBackTo: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = EcoSpacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(EcoSpacing.xs),
+    ) {
+        ReportFormStep.entries.forEachIndexed { index, step ->
+            val active = index == currentIndex
+            val background = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
             Surface(
-                color = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                color = background,
                 shape = EcoShape.md,
+                modifier = Modifier.weight(1f).clip(EcoShape.md)
+                    .selectable(selected = active, enabled = index <= currentIndex, role = Role.Tab) { onBackTo(index) },
             ) {
-                Column(Modifier.fillMaxWidth().padding(EcoSpacing.md)) {
-                    Text("Posible residuo peligroso", style = EcoType.titleMd)
-                    Text(
-                        "Mantén distancia. Evita tocar, mover o abrir el residuo. Si puedes reportarlo sin acercarte, comparte la ubicación para orientar a la municipalidad.",
-                        style = EcoType.bodySm,
-                    )
-                }
-            }
-        } else if (category.requiresHandlingNote) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = EcoShape.md,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(EcoSpacing.md),
-                    verticalAlignment = Alignment.Top,
+                Column(
+                    Modifier.padding(vertical = EcoSpacing.sm, horizontal = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(EcoSpacing.xs),
                 ) {
                     Icon(
-                        EcoIcons.Warning,
-                        contentDescription = "Manejo especial",
-                        tint = MaterialTheme.colorScheme.error,
+                        if (index < currentIndex) EcoIcons.CheckCircle else step.icon,
+                        contentDescription = null,
+                        tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
-                    Spacer(Modifier.width(EcoSpacing.sm))
-                    Text(
-                        text = category.handlingNote.orEmpty()
-                            .replace("punto RAEE autorizado", "punto de recolección autorizado para aparatos eléctricos y electrónicos"),
-                        style = EcoType.bodySm,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    Text(step.label, style = EcoType.labelMd, textAlign = TextAlign.Center)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun WasteChoices(
+    categories: List<ReportCategory>,
+    selected: ReportCategory?,
+    onSelect: (ReportCategory) -> Unit,
+    onMore: () -> Unit,
+) {
+    val quickSlugs = listOf("plasticos", "papel", "organicos", "peligrosos")
+    quickSlugs.mapNotNull { slug -> categories.firstOrNull { it.slug == slug } }.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EcoSpacing.sm)) {
+            row.forEach { category ->
+                val isSelected = selected?.id == category.id
+                val palette = EcoTheme.colors.streamFor(category.stream.colorToken)
+                Surface(
+                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surface,
+                    shape = EcoShape.md,
+                    modifier = Modifier.weight(1f).heightIn(min = 72.dp)
+                        .border(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, EcoShape.md)
+                        .clip(EcoShape.md).selectable(selected = isSelected, role = Role.RadioButton) { onSelect(category) },
+                ) {
+                    Row(
+                        Modifier.padding(EcoSpacing.sm),
+                        horizontalArrangement = Arrangement.spacedBy(EcoSpacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier.size(38.dp).background(palette.container, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val icon = when (category.slug) {
+                                "plasticos" -> EcoIcons.Bottle
+                                "papel" -> EcoIcons.Paper
+                                else -> wasteCategoryIcon(category.iconKey)
+                            }
+                            Icon(icon, null, tint = palette.onContainer, modifier = Modifier.size(20.dp))
+                        }
+                        Text(
+                            when (category.slug) {
+                                "plasticos" -> "Plásticos"
+                                "peligrosos" -> "Pilas y peligrosos"
+                                else -> category.name
+                            },
+                            style = EcoType.labelLg,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+    EcoSecondaryButton(
+        text = if (selected != null && selected.slug !in quickSlugs) "${selected.name} · Cambiar" else "Ver todos los materiales",
+        icon = EcoIcons.Filter, onClick = onMore, fullWidth = true,
+    )
 }
 
 @Composable
 private fun LocationSection(
-    selected: Boolean,
-    accuracyM: Float?,
+    start: GeoPoint?,
+    end: GeoPoint?,
+    startPlace: ReportPlace,
+    endPlace: ReportPlace,
     loading: Boolean,
     error: String?,
     enabled: Boolean,
     onPick: () -> Unit,
     onRefresh: () -> Unit,
 ) {
-    SectionTitle("Lugar del reporte")
-    EcoCard {
-        Column(verticalArrangement = Arrangement.spacedBy(EcoSpacing.sm)) {
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(EcoSpacing.md),
-            ) {
-                Icon(
-                    if (selected) EcoIcons.CheckCircle else EcoIcons.Location,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp),
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = when {
-                            !selected -> "¿Dónde están los residuos?"
-                            accuracyM == null -> "Punto marcado en el mapa"
-                            accuracyM > 50f -> "Ubicación aproximada del GPS"
-                            else -> "Ubicación del GPS"
-                        },
-                        style = EcoType.titleMd,
-                    )
-                    Text(
-                        text = when {
-                            loading -> "Buscando tu ubicación…"
-                            error != null -> error
-                            accuracyM != null -> "Margen de error: ±${accuracyM.toInt()} m. Puedes ajustar el pin."
-                            selected -> "Este punto se enviará con la foto."
-                            else -> "Marca el punto en el mapa o usa la ubicación de tu teléfono."
-                        },
-                        style = EcoType.bodySm,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            EcoSecondaryButton(
-                text = if (selected) "Ajustar punto en el mapa" else "Marcar en el mapa",
-                onClick = onPick,
-                enabled = enabled,
-                fullWidth = true,
-                icon = EcoIcons.Map,
-            )
-            EcoTextAction(
-                text = "Usar mi ubicación",
-                onClick = onRefresh,
-                enabled = enabled && !loading,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
+    EcoCard(modifier = Modifier.fillMaxWidth()) {
+        if (start != null) {
+            ReportPlacePreview(start, end, Modifier.fillMaxWidth().height(156.dp))
+            LocationLine(if (end == null) "Dirección seleccionada" else "A · Inicio del tramo", startPlace)
+            startPlace.municipality?.let { Text(it, style = EcoType.bodySm, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (end != null) LocationLine("B · Fin del tramo", endPlace)
+        } else {
+            Text(
+                when {
+                    loading -> "Buscando tu ubicación…"
+                    error != null -> error
+                    else -> "Ubica el punto en el mapa o usa el GPS del teléfono."
+                },
+                style = EcoType.bodyMd,
             )
         }
+        EcoSecondaryButton(
+            text = if (start == null) "Marcar en el mapa" else "Cambiar punto en el mapa",
+            onClick = onPick, enabled = enabled, fullWidth = true, icon = EcoIcons.Map,
+        )
+        EcoTextAction("Usar mi ubicación", onRefresh, enabled = enabled && !loading)
+    }
+}
+
+@Composable
+private fun LocationLine(label: String, place: ReportPlace) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(label, style = EcoType.labelMd, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            place.address ?: if (place.loading) "Buscando la dirección…" else "Punto confirmado en el mapa",
+            style = EcoType.titleMd,
+        )
+    }
+}
+
+@Composable
+private fun ReviewRow(label: String, value: String, icon: ImageVector, onEdit: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(EcoShape.sm).clickable(onClickLabel = "Cambiar $label", onClick = onEdit)
+            .padding(vertical = EcoSpacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) {
+            Text(label, style = EcoType.labelMd, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = EcoType.titleMd)
+        }
+        Icon(EcoIcons.ChevronRight, contentDescription = null)
     }
 }
 
@@ -825,26 +632,18 @@ private fun SectionTitle(text: String) {
     )
 }
 
-private fun iconFor(key: String): ImageVector = when (key) {
+internal fun wasteCategoryIcon(key: String): ImageVector = when (key) {
     "warning" -> EcoIcons.Warning
     "devices" -> EcoIcons.Info
     "construction" -> EcoIcons.Warning
     "chair" -> EcoIcons.Home
     "sanitizer" -> EcoIcons.Warning
-    "compost" -> EcoIcons.CheckCircle
+    "compost" -> EcoIcons.Organic
     "delete_sweep" -> EcoIcons.Delete
     "recycling" -> EcoIcons.CheckCircle
     "glass" -> EcoIcons.Info
     "hardware" -> EcoIcons.Filter
     "dry_cleaning" -> EcoIcons.Filter
-    "description" -> EcoIcons.Info
+    "description" -> EcoIcons.Paper
     else -> EcoIcons.Info
-}
-
-private fun streamEnumFor(code: String): com.ecosoft.app.domain.model.WasteStream = when (code) {
-    "aprovechable" -> com.ecosoft.app.domain.model.WasteStream.APROVECHABLE
-    "no_aprovechable" -> com.ecosoft.app.domain.model.WasteStream.NO_APROVECHABLE
-    "organico" -> com.ecosoft.app.domain.model.WasteStream.ORGANICO
-    "peligroso" -> com.ecosoft.app.domain.model.WasteStream.PELIGROSO
-    else -> com.ecosoft.app.domain.model.WasteStream.ESPECIAL
 }

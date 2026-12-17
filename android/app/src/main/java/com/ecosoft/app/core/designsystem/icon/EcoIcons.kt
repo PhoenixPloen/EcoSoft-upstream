@@ -25,6 +25,9 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.LocalDrink
+import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.MyLocation
@@ -68,6 +71,9 @@ object EcoIcons {
     val Visibility: ImageVector = Icons.Rounded.Visibility
     val VisibilityOff: ImageVector = Icons.Rounded.VisibilityOff
     val AutoAwesome: ImageVector = Icons.Rounded.AutoAwesome
+    val Paper: ImageVector = Icons.Rounded.Description
+    val Bottle: ImageVector = Icons.Rounded.LocalDrink
+    val Organic: ImageVector = Icons.Rounded.Spa
     val FlashOn: ImageVector = Icons.Rounded.FlashOn
     val FlashOff: ImageVector = Icons.Rounded.FlashOff
     val MyLocation: ImageVector = Icons.Rounded.MyLocation
