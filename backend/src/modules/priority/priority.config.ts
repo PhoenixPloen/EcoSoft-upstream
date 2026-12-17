@@ -31,7 +31,7 @@ export interface PriorityConfig {
 }
 
 export const DEFAULT_PRIORITY_CONFIG: PriorityConfig = {
-  weights: { severity: 0.4, type: 0, proximity: 0.3, frequency: 0.3 },
+  weights: { severity: 0.05, type: 0.6, proximity: 0.2, frequency: 0.15 },
   radiusM: 50,
   windowDays: 30,
   zoneInfluenceM: 300,
@@ -39,8 +39,8 @@ export const DEFAULT_PRIORITY_CONFIG: PriorityConfig = {
   mediaMin: 34,
   typeAltaMin: 80,
   typeMediaMin: 55,
-  hazardFloor: 'none',
-  configVersion: 3,
+  hazardFloor: 'media',
+  configVersion: 4,
 };
 
 const WEIGHT_SUM_TOLERANCE = 1e-9;

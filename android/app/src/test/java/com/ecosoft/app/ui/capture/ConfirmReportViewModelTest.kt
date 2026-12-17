@@ -2,6 +2,13 @@ package com.ecosoft.app.ui.capture
 
 import androidx.lifecycle.SavedStateHandle
 import com.ecosoft.app.data.location.LocationProvider
+import com.ecosoft.app.core.session.FakeSessionStore
+import com.ecosoft.app.core.session.SessionManager
+import com.ecosoft.app.data.sync.ConnectivityObserver
+import com.ecosoft.app.domain.model.User
+import com.ecosoft.app.domain.model.UserRole
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.ecosoft.app.data.vision.ImageLabelerClient
 import com.ecosoft.app.domain.model.CreatedReport
 import com.ecosoft.app.domain.model.DetectedLabel
@@ -170,6 +177,8 @@ class ConfirmReportViewModelTest {
         reports: FakeReports = FakeReports(createdOutcome),
         drafts: FakeDrafts = FakeDrafts(draft()),
         catalogRepository: CatalogRepository = FakeCatalog(catalog),
+        guest: Boolean = false,
+        online: Boolean = true,
     ) = ConfirmReportViewModel(
         SavedStateHandle(mapOf("draftId" to "c1")),
         drafts,
@@ -178,6 +187,16 @@ class ConfirmReportViewModelTest {
         location,
         reports,
         syncTrigger,
+        SessionManager(FakeSessionStore()).also { manager ->
+            if (!guest) runBlocking {
+                manager.onSessionPayload(
+                    "access", "refresh", User("u1", "test@example.com", "Test", UserRole.CITIZEN), "{}",
+                )
+            }
+        },
+        object : ConnectivityObserver {
+            override val isOnline = MutableStateFlow(online)
+        },
     )
 
     private val createdOutcome = SubmitOutcome.Created(
@@ -305,6 +324,39 @@ class ConfirmReportViewModelTest {
     }
 
     @Test
+    fun `guest saves a photo and incomplete location locally`() {
+        val drafts = FakeDrafts(draft())
+        val reports = FakeReports(createdOutcome)
+        val vm = viewModel(location = FakeLocation(null), drafts = drafts, reports = reports, guest = true, online = false)
+        dispatcher.scheduler.advanceUntilIdle()
+        var saved = false
+        vm.saveLocal { saved = true }
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(saved)
+        assertEquals(DraftStatus.LOCAL, drafts.draft?.status)
+        assertEquals("/tmp/a.jpg", drafts.draft?.imagePath)
+        assertNull(drafts.draft?.userId)
+        assertNull(reports.submitted)
+    }
+
+    @Test
+    fun `signed in without internet queues the report for the current account`() {
+        val drafts = FakeDrafts(draft().copy(categoryId = 1, categorySlug = "peligrosos", status = DraftStatus.LOCAL))
+        val reports = FakeReports(createdOutcome)
+        val vm = viewModel(drafts = drafts, reports = reports, online = false)
+        dispatcher.scheduler.advanceUntilIdle()
+        var queued = false
+        vm.submit({}, { queued = true })
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(queued)
+        assertNull(reports.submitted)
+        assertEquals("u1", drafts.draft?.userId)
+        assertTrue(drafts.statuses.contains("c1" to DraftStatus.QUEUED))
+    }
+
+    @Test
     fun `submit without category does not call the repository`() {
         val reports = FakeReports(createdOutcome)
         val vm = viewModel(reports = reports)
@@ -360,6 +412,36 @@ class ConfirmReportViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
         assertEquals(0, gps.calls)
         assertEquals(-77.08, reopened.state.value.draft?.longitude)
+    }
+
+    @Test
+    fun `a segment requires an explicit start and can use GPS for the end`() {
+        val gps = FakeLocation(point)
+        val drafts = FakeDrafts(draft().copy(categoryId = 1, categorySlug = "peligrosos"))
+        val reports = FakeReports(createdOutcome)
+        val vm = viewModel(drafts = drafts, location = gps, reports = reports)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        vm.selectArea(segment = true)
+        assertFalse(vm.state.value.canSubmit)
+        vm.submit({}, {})
+        assertEquals("Marca el inicio del tramo", vm.state.value.formError)
+        assertNull(reports.submitted)
+
+        val startLat = point.latitude - 0.001
+        assertTrue(vm.selectLocation(startLat, point.longitude, LocationTarget.START))
+        assertFalse(vm.state.value.canSubmit)
+        assertFalse(vm.selectLocation(startLat, point.longitude, LocationTarget.END))
+        vm.refreshLocation(LocationTarget.END)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(startLat, vm.state.value.draft?.latitude)
+        assertEquals(point.latitude, vm.state.value.draft?.extentEnd?.latitude)
+        assertTrue(vm.state.value.canSubmit)
+        vm.submit({}, {})
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(startLat, reports.submitted?.latitude)
+        assertEquals(point.latitude, reports.submitted?.extentEnd?.latitude)
     }
 
     @Test

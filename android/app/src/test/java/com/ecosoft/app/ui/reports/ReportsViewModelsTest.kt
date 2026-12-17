@@ -12,6 +12,8 @@ import com.ecosoft.app.domain.model.ReportSummary
 import com.ecosoft.app.domain.model.Severity
 import com.ecosoft.app.domain.model.StreamInfo
 import com.ecosoft.app.domain.repository.ReportsQueryRepository
+import com.ecosoft.app.domain.repository.Catalog
+import com.ecosoft.app.domain.repository.CatalogRepository
 import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -60,6 +62,8 @@ class ReportsViewModelsTest {
             return detailResult ?: throw DomainError.Api("REPORT_NOT_FOUND", "no existe")
         }
         override fun mediaUrl(path: String?): String? = path
+        override suspend fun correctCategory(reportId: String, categoryId: Int, expectedCategoryId: Int): ReportDetail =
+            error("Unexpected correction")
     }
 
     private object EmptyDrafts : com.ecosoft.app.domain.repository.DraftRepository {
@@ -171,7 +175,7 @@ class ReportsViewModelsTest {
     @Test
     fun `detail 404 shows the unavailable message`() {
         val repo = FakeRepo(failure = DomainError.Api("REPORT_NOT_FOUND", "no existe"))
-        val vm = ReportDetailViewModel(SavedStateHandle(mapOf("reportId" to "r1")), repo)
+        val vm = ReportDetailViewModel(SavedStateHandle(mapOf("reportId" to "r1")), repo, EmptyCatalog)
         dispatcher.scheduler.advanceUntilIdle()
         assertTrue(vm.state.value.notFound)
         assertEquals("Este reporte ya no está disponible", vm.state.value.error)
@@ -200,9 +204,13 @@ class ReportsViewModelsTest {
                 timeline = emptyList(),
             ),
         )
-        val vm = ReportDetailViewModel(SavedStateHandle(mapOf("reportId" to "r1")), repo)
+        val vm = ReportDetailViewModel(SavedStateHandle(mapOf("reportId" to "r1")), repo, EmptyCatalog)
         dispatcher.scheduler.advanceUntilIdle()
         assertEquals("r1", vm.state.value.detail?.id)
         assertTrue(vm.state.value.priorityReason.contains("Prioridad alta"))
     }
+}
+
+private object EmptyCatalog : CatalogRepository {
+    override suspend fun load() = Catalog(emptyList(), emptyList(), false)
 }

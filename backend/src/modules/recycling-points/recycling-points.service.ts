@@ -19,6 +19,7 @@ export interface RecyclingPointResponse {
   readonly acceptedStreams: readonly string[];
   readonly acceptedCategoryIds: readonly number[];
   readonly isActive: boolean;
+  readonly sourceUrl?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -67,6 +68,7 @@ export function serializeRecyclingPoint(point: RecyclingPointRecord): RecyclingP
     acceptedStreams: [...point.acceptedStreams],
     acceptedCategoryIds: [...point.acceptedCategoryIds],
     isActive: point.isActive,
+    ...(point.sourceUrl === undefined ? {} : { sourceUrl: point.sourceUrl }),
     createdAt: point.createdAt.toISOString(),
     updatedAt: point.updatedAt.toISOString(),
   };

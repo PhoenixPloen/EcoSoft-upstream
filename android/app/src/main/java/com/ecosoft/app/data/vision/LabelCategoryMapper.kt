@@ -62,6 +62,7 @@ class LabelCategoryMapper(
                 buildList {
                     if (token.isBlank()) return@buildList
                     add(token)
+                    if (token.length > 4 && token.endsWith("ies")) add(token.dropLast(3) + "y")
                     if (token.length > 4 && token.endsWith("es")) add(token.dropLast(2))
                     if (token.length > 3 && token.endsWith("s")) add(token.dropLast(1))
                 }
@@ -76,7 +77,7 @@ class LabelCategoryMapper(
             }
             put("debris", "rubble", "escombro", "escombros", "construccion", "construction", "concrete", "hormigon", "cemento", "brick", "ladrillo", slug = "escombros")
             put("tire", "neumatico", "llanta", "furniture", "mueble", "mattress", "colchon", "couch", "sofa", "chair", "silla", "bulky", "voluminoso", slug = "voluminosos")
-            put("battery", "bateria", "pila", "chemical", "quimico", "paint", "pintura", "aerosol", "medical", "medicina", "pesticide", "plaguicida", "lamp", "lampara", slug = "peligrosos")
+            put("battery", "bateria", "batería", "pila", "syringe", "jeringa", "chemical", "quimico", "paint", "pintura", "aerosol", "medical", "medicina", "pesticide", "plaguicida", "lamp", "lampara", slug = "peligrosos")
             put("electronics", "electronico", "computer", "computadora", "ordenador", "phone", "telefono", "television", "televisor", "cable", slug = "electronicos")
             put("diaper", "panal", "pañal", "sanitary", "sanitario", "cigarette", "colilla", "mask", "mascarilla", "glove", "guante", slug = "sanitarios")
             put("food", "comida", "organic", "organico", "vegetable", "verdura", "fruit", "fruta", "leaf", "hoja", "branch", "rama", "poda", slug = "organicos")

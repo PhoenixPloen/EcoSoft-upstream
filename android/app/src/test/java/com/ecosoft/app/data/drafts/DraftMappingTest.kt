@@ -3,6 +3,7 @@ package com.ecosoft.app.data.drafts
 import com.ecosoft.app.domain.model.DetectedLabel
 import com.ecosoft.app.domain.model.DraftStatus
 import com.ecosoft.app.domain.model.ReportDraft
+import com.ecosoft.app.domain.model.ReportArea
 import com.ecosoft.app.domain.model.Severity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -57,5 +58,9 @@ class DraftMappingTest {
         assertEquals(draft, back)
         assertEquals(99L, entity.updatedAtEpochMs)
         assertEquals("escombros", entity.categorySlug)
+        val incomplete = draft.copy(area = ReportArea.SEGMENT_NEEDS_START)
+        assertEquals(incomplete, DraftMapping.toDomain(DraftMapping.toEntity(incomplete)))
+        val legacy = entity.copy(endLatitude = 4.712, endLongitude = -74.0721)
+        assertEquals(ReportArea.SEGMENT, DraftMapping.toDomain(legacy).area)
     }
 }

@@ -409,10 +409,10 @@ describe('configuration validation', () => {
     const parsed = parsePriorityConfig({});
     expect(parsed).toEqual(DEFAULT_PRIORITY_CONFIG);
     const result = computePriority(baseInput({ config: parsed }));
-    expect(result.breakdown.configVersion).toBe(3);
+    expect(result.breakdown.configVersion).toBe(4);
   });
 
-  it('uses the backlog weights and the default thresholds for EcoSoft', () => {
+  it('uses exposure-based weights and the default thresholds for EcoSoft', () => {
     const current = DEFAULT_PRIORITY_CONFIG;
     const result = computePriority(
       baseInput({
@@ -425,13 +425,38 @@ describe('configuration validation', () => {
     );
     expect(result.score).toBe(100);
     expect(result.level).toBe('alta');
-    expect(result.breakdown.type.weight).toBe(0);
-    expect(result.breakdown.severity.weight).toBe(0.4);
-    expect(result.breakdown.proximity.weight).toBe(0.3);
-    expect(result.breakdown.frequency.weight).toBe(0.3);
+    expect(result.breakdown.type.weight).toBe(0.6);
+    expect(result.breakdown.severity.weight).toBe(0.05);
+    expect(result.breakdown.proximity.weight).toBe(0.2);
+    expect(result.breakdown.frequency.weight).toBe(0.15);
     expect(resolveLevel(33.99, current)).toBe('baja');
     expect(resolveLevel(34, current)).toBe('media');
     expect(resolveLevel(67, current)).toBe('alta');
+  });
+});
+
+describe('public-health weights', () => {
+  it('keeps isolated paper low even when it is reported at maximum severity', () => {
+    const common = { config: DEFAULT_PRIORITY_CONFIG, typeWeight: 20, categorySlug: 'papel' };
+    expect(computePriority(baseInput({ ...common, severity: 1 })).score).toBe(12);
+    expect(computePriority(baseInput({ ...common, severity: 3 }))).toMatchObject({
+      score: 17,
+      level: 'baja',
+    });
+  });
+
+  it('prioritizes a hazardous report that overlaps a school even at minimum perceived severity', () => {
+    expect(
+      computePriority(
+        baseInput({
+          config: DEFAULT_PRIORITY_CONFIG,
+          severity: 1,
+          stream: 'peligroso',
+          typeWeight: 100,
+          zones: [zone({ weight: 0.9, distanceM: 0 })],
+        }),
+      ),
+    ).toMatchObject({ score: 78, level: 'alta' });
   });
 });
 

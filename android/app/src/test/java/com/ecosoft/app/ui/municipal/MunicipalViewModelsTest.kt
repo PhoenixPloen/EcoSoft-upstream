@@ -170,6 +170,8 @@ class MunicipalViewModelsTest {
             ReportPage(emptyList(), page, pageSize, 0)
 
         override suspend fun detail(reportId: String): ReportDetail = detail
+        override suspend fun correctCategory(reportId: String, categoryId: Int, expectedCategoryId: Int): ReportDetail =
+            error("Correction is not used in municipal tests")
 
         override fun mediaUrl(path: String?): String? = path
     }

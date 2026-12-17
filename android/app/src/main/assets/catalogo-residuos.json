@@ -1,0 +1,438 @@
+{
+  "categories": [
+    {
+      "slug": "peligrosos",
+      "name": "Residuos peligrosos",
+      "description": "Residuos con riesgo para la salud o el ambiente que exigen manejo diferenciado.",
+      "examples": [
+        "Pilas",
+        "Lámparas y luminarias",
+        "Medicinas vencidas",
+        "Envases de plaguicidas"
+      ],
+      "iconKey": "warning",
+      "defaultSeverity": 3,
+      "typeWeight": 100,
+      "handlingNote": "No lo mezcles con otros residuos. Llévalo a un punto de acopio autorizado.",
+      "id": 1,
+      "stream": {
+        "code": "peligroso",
+        "name": "Peligrosos",
+        "colorToken": "stream-red",
+        "description": "Residuos con riesgo para la salud o el ambiente que exigen un manejo diferenciado.",
+        "examples": [
+          "Pilas",
+          "Lámparas y luminarias",
+          "Medicinas vencidas",
+          "Envases de plaguicidas"
+        ],
+        "color": "rojo"
+      },
+      "referencePriority": "alta"
+    },
+    {
+      "slug": "electronicos",
+      "name": "Electrónicos (RAEE)",
+      "description": "Aparatos eléctricos y electrónicos en desuso con componentes recuperables y sustancias de riesgo.",
+      "examples": [
+        "Celulares",
+        "Computadoras",
+        "Cables",
+        "Televisores"
+      ],
+      "iconKey": "devices",
+      "defaultSeverity": 3,
+      "typeWeight": 90,
+      "handlingNote": "Separa los aparatos y cables de la basura común. Llévalos a un punto de recolección de aparatos eléctricos y electrónicos.",
+      "id": 2,
+      "stream": {
+        "code": "especial",
+        "name": "Manejo especial",
+        "colorToken": "stream-special",
+        "description": "RCD, voluminosos y RAEE: el DL 1278 les da un manejo distinto al circuito municipal de cuatro colores. La NTP 900.058 no les asigna color.",
+        "examples": [
+          "RCD",
+          "Voluminosos",
+          "RAEE"
+        ],
+        "color": "neutro"
+      },
+      "referencePriority": "alta"
+    },
+    {
+      "slug": "escombros",
+      "name": "Escombros y construcción",
+      "description": "Restos de obra, demolición y remodelación que no van al circuito municipal de cuatro colores.",
+      "examples": [
+        "Restos de obra",
+        "Cemento",
+        "Ladrillo",
+        "Concreto"
+      ],
+      "iconKey": "construction",
+      "defaultSeverity": 3,
+      "typeWeight": 85,
+      "handlingNote": "Coordina su retiro con el servicio de manejo de RCD; no lo dejes en la vía pública.",
+      "id": 3,
+      "stream": {
+        "code": "especial",
+        "name": "Manejo especial",
+        "colorToken": "stream-special",
+        "description": "RCD, voluminosos y RAEE: el DL 1278 les da un manejo distinto al circuito municipal de cuatro colores. La NTP 900.058 no les asigna color.",
+        "examples": [
+          "RCD",
+          "Voluminosos",
+          "RAEE"
+        ],
+        "color": "neutro"
+      },
+      "referencePriority": "alta"
+    },
+    {
+      "slug": "voluminosos",
+      "name": "Voluminosos",
+      "description": "Muebles, colchones y objetos de gran tamaño que requieren recolección especial.",
+      "examples": [
+        "Colchones",
+        "Muebles",
+        "Llantas"
+      ],
+      "iconKey": "chair",
+      "defaultSeverity": 3,
+      "typeWeight": 70,
+      "handlingNote": "Solicita la recolección especial; no los abandones en la calle.",
+      "id": 4,
+      "stream": {
+        "code": "especial",
+        "name": "Manejo especial",
+        "colorToken": "stream-special",
+        "description": "RCD, voluminosos y RAEE: el DL 1278 les da un manejo distinto al circuito municipal de cuatro colores. La NTP 900.058 no les asigna color.",
+        "examples": [
+          "RCD",
+          "Voluminosos",
+          "RAEE"
+        ],
+        "color": "neutro"
+      },
+      "referencePriority": "media"
+    },
+    {
+      "slug": "sanitarios",
+      "name": "Residuos sanitarios",
+      "description": "Residuos de higiene personal y atención de salud que no son reciclables.",
+      "examples": [
+        "Pañales",
+        "Toallas higiénicas",
+        "Colillas",
+        "Guantes",
+        "Mascarillas"
+      ],
+      "iconKey": "sanitizer",
+      "defaultSeverity": 2,
+      "typeWeight": 65,
+      "handlingNote": "Emparéjalos y deposítalos en la bolsa negra; nunca los mezcles con aprovechables.",
+      "id": 5,
+      "stream": {
+        "code": "no_aprovechable",
+        "name": "No aprovechables",
+        "colorToken": "stream-black",
+        "description": "Residuos que no tienen un circuito de valorización y se disponen en relleno sanitario.",
+        "examples": [
+          "Papel encerado o metalizado",
+          "Cerámicos",
+          "Colillas",
+          "Pañales"
+        ],
+        "color": "negro"
+      },
+      "referencePriority": "media"
+    },
+    {
+      "slug": "organicos",
+      "name": "Orgánicos",
+      "description": "Restos de alimentos y de poda que pueden compostarse.",
+      "examples": [
+        "Restos de comida",
+        "Poda",
+        "Hojarasca"
+      ],
+      "iconKey": "compost",
+      "defaultSeverity": 2,
+      "typeWeight": 60,
+      "handlingNote": "Sepáralos en la bolsa marrón y evita mezclarlos con plásticos.",
+      "id": 6,
+      "stream": {
+        "code": "organico",
+        "name": "Orgánicos",
+        "colorToken": "stream-brown",
+        "description": "Restos de alimentos y de poda que pueden compostarse o valorizarse.",
+        "examples": [
+          "Restos de alimentos",
+          "Restos de poda",
+          "Hojarasca"
+        ],
+        "color": "marrón"
+      },
+      "referencePriority": "media"
+    },
+    {
+      "slug": "mixtos",
+      "name": "Residuos mixtos",
+      "description": "Mezclas de residuos sin separar o materiales que no tienen un circuito claro.",
+      "examples": [
+        "Mezcla sin separar",
+        "Cerámicos",
+        "Papel encerado o metalizado"
+      ],
+      "iconKey": "delete_sweep",
+      "defaultSeverity": 2,
+      "typeWeight": 55,
+      "handlingNote": "Si puedes, separa antes de depositar; la mezcla reduce la recuperación.",
+      "id": 7,
+      "stream": {
+        "code": "no_aprovechable",
+        "name": "No aprovechables",
+        "colorToken": "stream-black",
+        "description": "Residuos que no tienen un circuito de valorización y se disponen en relleno sanitario.",
+        "examples": [
+          "Papel encerado o metalizado",
+          "Cerámicos",
+          "Colillas",
+          "Pañales"
+        ],
+        "color": "negro"
+      },
+      "referencePriority": "media"
+    },
+    {
+      "slug": "plasticos",
+      "name": "Plásticos y envases",
+      "description": "Envases y objetos plásticos recuperables.",
+      "examples": [
+        "Botellas",
+        "Envases",
+        "Bolsas",
+        "Empaques compuestos"
+      ],
+      "iconKey": "recycling",
+      "defaultSeverity": 2,
+      "typeWeight": 40,
+      "handlingNote": "Límpialos y compáctalos para facilitar su reciclaje.",
+      "id": 8,
+      "stream": {
+        "code": "aprovechable",
+        "name": "Aprovechables",
+        "colorToken": "stream-green",
+        "description": "Residuos que pueden reincorporarse a un ciclo productivo mediante reciclaje o valorización.",
+        "examples": [
+          "Papel y cartón",
+          "Vidrio",
+          "Plástico",
+          "Textiles",
+          "Madera",
+          "Cuero",
+          "Latas"
+        ],
+        "color": "verde"
+      },
+      "referencePriority": "baja"
+    },
+    {
+      "slug": "vidrio",
+      "name": "Vidrio",
+      "description": "Botellas y frascos de vidrio recuperables.",
+      "examples": [
+        "Botellas",
+        "Frascos"
+      ],
+      "iconKey": "glass",
+      "defaultSeverity": 2,
+      "typeWeight": 35,
+      "handlingNote": "Manipúlalos con cuidado; no mezcles vidrio roto con otros residuos.",
+      "id": 9,
+      "stream": {
+        "code": "aprovechable",
+        "name": "Aprovechables",
+        "colorToken": "stream-green",
+        "description": "Residuos que pueden reincorporarse a un ciclo productivo mediante reciclaje o valorización.",
+        "examples": [
+          "Papel y cartón",
+          "Vidrio",
+          "Plástico",
+          "Textiles",
+          "Madera",
+          "Cuero",
+          "Latas"
+        ],
+        "color": "verde"
+      },
+      "referencePriority": "baja"
+    },
+    {
+      "slug": "metales",
+      "name": "Metales y latas",
+      "description": "Latas y piezas metálicas recuperables.",
+      "examples": [
+        "Latas",
+        "Alambre",
+        "Piezas metálicas"
+      ],
+      "iconKey": "hardware",
+      "defaultSeverity": 2,
+      "typeWeight": 30,
+      "handlingNote": "Enjuaga las latas y compáctalas.",
+      "id": 10,
+      "stream": {
+        "code": "aprovechable",
+        "name": "Aprovechables",
+        "colorToken": "stream-green",
+        "description": "Residuos que pueden reincorporarse a un ciclo productivo mediante reciclaje o valorización.",
+        "examples": [
+          "Papel y cartón",
+          "Vidrio",
+          "Plástico",
+          "Textiles",
+          "Madera",
+          "Cuero",
+          "Latas"
+        ],
+        "color": "verde"
+      },
+      "referencePriority": "baja"
+    },
+    {
+      "slug": "textiles_madera",
+      "name": "Textiles, madera y cuero",
+      "description": "Ropa, textiles, madera limpia y cuero recuperables.",
+      "examples": [
+        "Ropa",
+        "Trapos",
+        "Madera limpia",
+        "Cuero"
+      ],
+      "iconKey": "dry_cleaning",
+      "defaultSeverity": 1,
+      "typeWeight": 25,
+      "handlingNote": "Dona lo que esté en buen estado; la madera debe estar libre de pinturas.",
+      "id": 11,
+      "stream": {
+        "code": "aprovechable",
+        "name": "Aprovechables",
+        "colorToken": "stream-green",
+        "description": "Residuos que pueden reincorporarse a un ciclo productivo mediante reciclaje o valorización.",
+        "examples": [
+          "Papel y cartón",
+          "Vidrio",
+          "Plástico",
+          "Textiles",
+          "Madera",
+          "Cuero",
+          "Latas"
+        ],
+        "color": "verde"
+      },
+      "referencePriority": "baja"
+    },
+    {
+      "slug": "papel",
+      "name": "Papel y cartón",
+      "description": "Papel y cartón limpios y secos.",
+      "examples": [
+        "Periódico",
+        "Cartón",
+        "Cuadernos",
+        "Papel de oficina"
+      ],
+      "iconKey": "description",
+      "defaultSeverity": 1,
+      "typeWeight": 20,
+      "handlingNote": "Mantén el papel seco y plegado; no lo mezcles con residuos orgánicos.",
+      "id": 12,
+      "stream": {
+        "code": "aprovechable",
+        "name": "Aprovechables",
+        "colorToken": "stream-green",
+        "description": "Residuos que pueden reincorporarse a un ciclo productivo mediante reciclaje o valorización.",
+        "examples": [
+          "Papel y cartón",
+          "Vidrio",
+          "Plástico",
+          "Textiles",
+          "Madera",
+          "Cuero",
+          "Latas"
+        ],
+        "color": "verde"
+      },
+      "referencePriority": "baja"
+    }
+  ],
+  "streams": [
+    {
+      "code": "aprovechable",
+      "name": "Aprovechables",
+      "colorToken": "stream-green",
+      "description": "Residuos que pueden reincorporarse a un ciclo productivo mediante reciclaje o valorización.",
+      "examples": [
+        "Papel y cartón",
+        "Vidrio",
+        "Plástico",
+        "Textiles",
+        "Madera",
+        "Cuero",
+        "Latas"
+      ],
+      "color": "verde"
+    },
+    {
+      "code": "no_aprovechable",
+      "name": "No aprovechables",
+      "colorToken": "stream-black",
+      "description": "Residuos que no tienen un circuito de valorización y se disponen en relleno sanitario.",
+      "examples": [
+        "Papel encerado o metalizado",
+        "Cerámicos",
+        "Colillas",
+        "Pañales"
+      ],
+      "color": "negro"
+    },
+    {
+      "code": "organico",
+      "name": "Orgánicos",
+      "colorToken": "stream-brown",
+      "description": "Restos de alimentos y de poda que pueden compostarse o valorizarse.",
+      "examples": [
+        "Restos de alimentos",
+        "Restos de poda",
+        "Hojarasca"
+      ],
+      "color": "marrón"
+    },
+    {
+      "code": "peligroso",
+      "name": "Peligrosos",
+      "colorToken": "stream-red",
+      "description": "Residuos con riesgo para la salud o el ambiente que exigen un manejo diferenciado.",
+      "examples": [
+        "Pilas",
+        "Lámparas y luminarias",
+        "Medicinas vencidas",
+        "Envases de plaguicidas"
+      ],
+      "color": "rojo"
+    },
+    {
+      "code": "especial",
+      "name": "Manejo especial",
+      "colorToken": "stream-special",
+      "description": "RCD, voluminosos y RAEE: el DL 1278 les da un manejo distinto al circuito municipal de cuatro colores. La NTP 900.058 no les asigna color.",
+      "examples": [
+        "RCD",
+        "Voluminosos",
+        "RAEE"
+      ],
+      "color": "neutro"
+    }
+  ]
+}

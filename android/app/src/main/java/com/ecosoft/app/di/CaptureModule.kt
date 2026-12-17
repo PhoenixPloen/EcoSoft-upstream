@@ -53,7 +53,7 @@ object CaptureProvidesModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): EcoDatabase =
         Room.databaseBuilder(context, EcoDatabase::class.java, EcoDatabase.NAME)
-            .addMigrations(EcoDatabase.MIGRATION_1_2)
+            .addMigrations(EcoDatabase.MIGRATION_1_2, EcoDatabase.MIGRATION_2_3, EcoDatabase.MIGRATION_3_4)
             .build()
 
     @Provides

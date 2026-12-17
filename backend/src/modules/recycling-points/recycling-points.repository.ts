@@ -21,6 +21,7 @@ export interface RecyclingPointListFilter {
   };
   readonly stream?: string;
   readonly categoryId?: number;
+  readonly publishedOnly?: boolean;
 }
 
 export interface CreateRecyclingPointInput {
@@ -57,7 +58,8 @@ export interface RecyclingPointRecord {
   readonly acceptedStreams: readonly string[];
   readonly acceptedCategoryIds: readonly number[];
   readonly isActive: boolean;
-  readonly createdBy: string;
+  readonly createdBy: string | null;
+  readonly sourceUrl?: string;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
@@ -81,7 +83,8 @@ interface RawRecyclingPointRow {
   readonly accepted_streams: string[];
   readonly accepted_category_ids: number[];
   readonly is_active: boolean;
-  readonly created_by: string;
+  readonly created_by: string | null;
+  readonly source_url: string | null;
   readonly created_at: Date;
   readonly updated_at: Date;
 }
@@ -97,6 +100,7 @@ const RECYCLING_POINT_SELECT = `id,
        accepted_category_ids,
        is_active,
        created_by,
+       source_url,
        created_at,
        updated_at`;
 
@@ -117,6 +121,7 @@ function mapRecyclingPoint(row: RawRecyclingPointRow): RecyclingPointRecord {
     acceptedCategoryIds: row.accepted_category_ids,
     isActive: row.is_active,
     createdBy: row.created_by,
+    ...(row.source_url === null ? {} : { sourceUrl: row.source_url }),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -150,6 +155,7 @@ async function assertCategoriesActive(client: PoolClient, ids: readonly number[]
 export class PgRecyclingPointsRepository implements RecyclingPointsRepository {
   async list(filter: RecyclingPointListFilter): Promise<RecyclingPointRecord[]> {
     const clauses: string[] = ['rp.is_active'];
+    if (filter.publishedOnly === true) clauses.push('rp.source_url IS NOT NULL');
     const params: unknown[] = [];
     const add = (value: unknown): string => {
       params.push(value);

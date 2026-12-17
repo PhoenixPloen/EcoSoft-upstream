@@ -45,6 +45,8 @@ class MapViewModelTest {
         override suspend fun detail(reportId: String): com.ecosoft.app.domain.model.ReportDetail =
             throw UnsupportedOperationException()
         override fun mediaUrl(path: String?): String? = path
+        override suspend fun correctCategory(reportId: String, categoryId: Int, expectedCategoryId: Int): com.ecosoft.app.domain.model.ReportDetail =
+            error("Correction is not used in map tests")
     }
 
     private class FakeLocation(

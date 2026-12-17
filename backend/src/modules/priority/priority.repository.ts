@@ -1,7 +1,6 @@
 import type { PoolClient } from 'pg';
 import type { PriorityConfig } from './priority.config.js';
 import type { PriorityService, PriorityZoneInput } from './priority.service.js';
-import type { ReportStatus } from '../reports/types.js';
 
 /**
  * SQL inputs for the pure priority engine plus transactional recomputation
@@ -23,8 +22,7 @@ const ACTIVE_STATUS_SQL = "('pendiente', 'en_atencion')";
 
 export async function loadPriorityInputs(
   client: PoolClient,
-  latitude: number,
-  longitude: number,
+  reportId: string,
   config: PriorityConfig,
 ): Promise<PriorityInputs> {
   const zonesResult = await client.query<{
@@ -38,23 +36,27 @@ export async function loadPriorityInputs(
             z.name,
             z.type,
             z.weight::float8 AS weight,
-            round(GREATEST(0, ST_Distance($1::geography, z.center) - z.radius_m)::numeric, 2)::float8
-              AS distance_m
-     FROM sensitive_zones z
-     WHERE z.is_active
-       AND ST_DWithin($1::geography, z.center, z.radius_m + $2)
-     ORDER BY distance_m ASC
+            CASE WHEN z.footprint IS NULL
+              THEN GREATEST(0, ST_Distance(subject.footprint, z.center) - z.radius_m)
+              ELSE ST_Distance(subject.footprint, z.footprint) END AS distance_m
+     FROM reports subject CROSS JOIN sensitive_zones z
+     WHERE subject.id = $1 AND z.is_active
+       AND ecosoft_zone_within(subject.footprint, z.footprint, z.center, z.radius_m, $2)
+     ORDER BY z.weight * (1 - (CASE WHEN z.footprint IS NULL
+              THEN GREATEST(0, ST_Distance(subject.footprint, z.center) - z.radius_m)
+              ELSE ST_Distance(subject.footprint, z.footprint) END) / $2) DESC, z.id
      LIMIT $3`,
-    [`SRID=4326;POINT(${longitude} ${latitude})`, config.zoneInfluenceM, MAX_CANDIDATE_ZONES],
+    [reportId, config.zoneInfluenceM, MAX_CANDIDATE_ZONES],
   );
 
   const countResult = await client.query<{ count: number }>(
-    `SELECT count(*)::int AS count
-     FROM reports r
-     WHERE r.status IN ${ACTIVE_STATUS_SQL}
+    `SELECT (count(*) + 1)::int AS count
+     FROM reports subject
+     JOIN reports r ON r.id <> subject.id
        AND r.captured_at >= now() - make_interval(days => $2)
-       AND ST_DWithin(r.geom, $1::geography, $3)`,
-    [`SRID=4326;POINT(${longitude} ${latitude})`, config.windowDays, config.radiusM],
+       AND ST_DWithin(r.footprint, subject.footprint, $3)
+     WHERE subject.id = $1`,
+    [reportId, config.windowDays, config.radiusM],
   );
 
   return {
@@ -69,56 +71,25 @@ export async function loadPriorityInputs(
   };
 }
 
-export interface RecomputableReport {
-  readonly id: string;
-  readonly severity: number;
-  readonly status: ReportStatus;
-  readonly categorySlug: string;
-  readonly stream: string;
-  readonly typeWeight: number;
-  readonly latitude: number;
-  readonly longitude: number;
-}
-
-export async function loadRecomputableReport(
-  client: PoolClient,
-  reportId: string,
-): Promise<RecomputableReport | null> {
+async function loadRecomputableReport(client: PoolClient, reportId: string) {
   const result = await client.query<{
-    id: string;
     severity: number;
-    status: ReportStatus;
-    category_slug: string;
+    categoryId: number;
+    categorySlug: string;
     stream: string;
-    type_weight: number;
-    latitude: number;
-    longitude: number;
+    typeWeight: number;
   }>(
-    `SELECT r.id,
-            r.severity,
-            r.status,
-            c.slug AS category_slug,
+    `SELECT r.severity,
+            r.category_id AS "categoryId",
+            c.slug AS "categorySlug",
             c.stream::text AS stream,
-            c.type_weight,
-            ST_Y(r.geom::geometry) AS latitude,
-            ST_X(r.geom::geometry) AS longitude
+            c.type_weight AS "typeWeight"
      FROM reports r
      JOIN categories c ON c.id = r.category_id
      WHERE r.id = $1`,
     [reportId],
   );
-  const row = result.rows[0];
-  if (row === undefined) return null;
-  return {
-    id: row.id,
-    severity: row.severity,
-    status: row.status,
-    categorySlug: row.category_slug,
-    stream: row.stream,
-    typeWeight: row.type_weight,
-    latitude: row.latitude,
-    longitude: row.longitude,
-  };
+  return result.rows[0] ?? null;
 }
 
 /**
@@ -133,12 +104,7 @@ export async function recomputeReportInTx(
   const report = await loadRecomputableReport(client, reportId);
   if (report === null) return false;
 
-  const inputs = await loadPriorityInputs(
-    client,
-    report.latitude,
-    report.longitude,
-    priority.config,
-  );
+  const inputs = await loadPriorityInputs(client, reportId, priority.config);
   const result = priority.compute({
     severity: report.severity,
     typeWeight: report.typeWeight,
@@ -148,15 +114,36 @@ export async function recomputeReportInTx(
     activeReports: inputs.activeReports,
   });
 
-  await client.query(
+  const updated = await client.query(
     `UPDATE reports
      SET priority_score = $2,
          priority_level = $3,
          priority_breakdown = $4::jsonb
-     WHERE id = $1`,
-    [reportId, result.score, result.level, JSON.stringify(result.breakdown)],
+     WHERE id = $1 AND category_id = $5`,
+    [reportId, result.score, result.level, JSON.stringify(result.breakdown), report.categoryId],
   );
-  return true;
+  // A background worker must not overwrite a correction calculated while it waited for this row.
+  return (updated.rowCount ?? 0) > 0;
+}
+
+/** Active reports affected by a recent neighbour, including cross-cluster reports. */
+export async function nearbyActiveReportIds(
+  client: PoolClient,
+  reportId: string,
+  radiusM: number,
+  windowDays: number,
+): Promise<string[]> {
+  const result = await client.query<{ id: string }>(
+    `SELECT r.id
+     FROM reports subject
+     JOIN reports r ON r.id <> subject.id AND ST_DWithin(r.footprint, subject.footprint, $2)
+     WHERE subject.id = $1 AND r.status IN ${ACTIVE_STATUS_SQL}
+       AND subject.captured_at >= now() - make_interval(days => $3)
+     ORDER BY r.id
+     LIMIT 100`,
+    [reportId, radiusM, windowDays],
+  );
+  return result.rows.map((row) => row.id);
 }
 
 /** Active reports of a cluster, excluding one id, capped for synchronous use. */
@@ -293,7 +280,7 @@ export async function activeReportIdsNearZone(
      FROM reports r
      JOIN sensitive_zones z ON z.id = $1
      WHERE r.status IN ${ACTIVE_STATUS_SQL}
-       AND ST_DWithin(r.geom, z.center, z.radius_m + $2)
+       AND ecosoft_zone_within(r.footprint, z.footprint, z.center, z.radius_m, $2)
      ORDER BY r.created_at ASC
      LIMIT $3`,
     [zoneId, influenceM, limit],
@@ -311,7 +298,7 @@ export async function countActiveReportsNearZone(
      FROM reports r
      JOIN sensitive_zones z ON z.id = $1
      WHERE r.status IN ${ACTIVE_STATUS_SQL}
-       AND ST_DWithin(r.geom, z.center, z.radius_m + $2)`,
+       AND ecosoft_zone_within(r.footprint, z.footprint, z.center, z.radius_m, $2)`,
     [zoneId, influenceM],
   );
   return result.rows[0]?.count ?? 0;

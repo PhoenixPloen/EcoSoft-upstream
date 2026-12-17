@@ -1,5 +1,13 @@
 package com.ecosoft.app.ui.map
 
+import com.ecosoft.app.ui.capture.RecyclingPoint
+import com.ecosoft.app.ui.capture.RecyclingPointInfo
+import com.ecosoft.app.ui.capture.RecyclingPointsViewModel
+import com.ecosoft.app.ui.capture.addRecyclingMarker
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+import retrofit2.HttpException
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -142,6 +150,7 @@ private fun MapCanvas(
     viewModel: MapViewModel,
     onStartCapture: () -> Unit,
     citizen: Boolean,
+    recycling: RecyclingPointsViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel(),
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -202,19 +211,70 @@ private fun MapCanvas(
                 Manifest.permission.ACCESS_FINE_LOCATION,
             ))
 
-    val priorityHigh = EcoTheme.colors.priorityHigh.toArgb()
-    val priorityMedium = EcoTheme.colors.priorityMedium.toArgb()
-    val priorityLow = EcoTheme.colors.priorityLow.toArgb()
+    val priorityHigh = priorityColor(Priority.HIGH).toArgb()
+    val priorityMedium = priorityColor(Priority.MEDIUM).toArgb()
+    val priorityLow = priorityColor(Priority.LOW).toArgb()
     val clusterColor = MaterialTheme.colorScheme.primaryContainer.toArgb()
     val labelColor = MaterialTheme.colorScheme.onPrimaryContainer.toArgb()
 
     val overlay = remember { ReportsOverlay() }
+    val heatOverlay = remember { ReportHeatOverlay() }
+    val extentOverlay = remember { ReportExtentOverlay() }
+    val showMarkers = !state.heatEnabled || state.viewport.zoom >= 16f
     var mapView by remember { mutableStateOf<MapView?>(null) }
     var exampleId by rememberSaveable { mutableStateOf<Int?>(null) }
     var fullExample by rememberSaveable { mutableStateOf(false) }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
+    var recyclingVisible by rememberSaveable { mutableStateOf(false) }
+    var recyclingPoints by remember { mutableStateOf<List<RecyclingPoint>>(emptyList()) }
+    var recyclingError by remember { mutableStateOf(false) }
+    var recyclingLoading by remember { mutableStateOf(false) }
+    var selectedRecycling by remember { mutableStateOf<RecyclingPoint?>(null) }
+    LaunchedEffect(recyclingVisible, state.viewport) {
+        recyclingError = false
+        if (!recyclingVisible) {
+            recyclingPoints = emptyList()
+            recyclingLoading = false
+            return@LaunchedEffect
+        }
+        recyclingLoading = true
+        delay(450)
+        val viewport = state.viewport
+        val bbox = listOf(viewport.west, viewport.south, viewport.east, viewport.north).joinToString(",")
+        val result = try {
+            withTimeoutOrNull(10_000) { recycling.forMap(bbox) }
+        } catch (_: IOException) {
+            null
+        } catch (_: HttpException) {
+            null
+        }
+        recyclingPoints = result.orEmpty()
+        recyclingError = result == null
+        recyclingLoading = false
+    }
+    androidx.compose.runtime.DisposableEffect(mapView, recyclingPoints, recyclingVisible) {
+        val map = mapView
+        val markers = if (recyclingVisible && map != null) recyclingPoints.map { point ->
+            map.addRecyclingMarker(point) { selectedRecycling = point }
+        } else emptyList()
+        map?.invalidate()
+        onDispose {
+            map?.overlays?.removeAll(markers.toSet())
+            map?.invalidate()
+        }
+    }
+    selectedRecycling?.let { point ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { selectedRecycling = null },
+            title = { Text(point.name) },
+            text = { Column { RecyclingPointInfo(point) } },
+            confirmButton = { TextButton(onClick = { selectedRecycling = null }) { Text("Cerrar") } },
+        )
+    }
     val currentPosition = if (hasLocationPermission) state.userPosition else null
-    val samples = if (citizen) mapExamples.filter { it.matches(state.filters, state.reportFilters) } else emptyList()
+    val samples = if (citizen && !state.heatEnabled && state.reportFilters.status != ReportStatus.RESOLVED) {
+        mapExamples.filter { it.matches(state.filters, state.reportFilters) }
+    } else emptyList()
     val visibleSampleCount = samples.count {
         it.latitude in state.viewport.south..state.viewport.north &&
             it.longitude in state.viewport.west..state.viewport.east
@@ -251,14 +311,14 @@ private fun MapCanvas(
                 }
             }
             currentPosition?.let { point ->
-                val bitmap = MapMarkerPainter.userAvatar(context)
+                val bitmap = MapMarkerPainter.dot(context, Color(0xFF2563EB).toArgb())
                 val drawable = BitmapDrawable(context.resources, bitmap).apply {
                     setBounds(0, 0, bitmap.width, bitmap.height)
                 }
                 added.add(Marker(map).apply {
                     position = GeoPoint(point.latitude, point.longitude)
                     title = "Tu ubicación"
-                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                     icon = drawable
                 })
             }
@@ -273,8 +333,15 @@ private fun MapCanvas(
 
     LaunchedEffect(mapView) {
         val map = mapView ?: return@LaunchedEffect
+        if (!map.overlays.contains(heatOverlay)) map.overlays.add(0, heatOverlay)
+        if (!map.overlays.contains(extentOverlay)) map.overlays.add(extentOverlay)
         if (!map.overlays.contains(overlay)) map.overlays.add(overlay)
         map.invalidate()
+    }
+    LaunchedEffect(mapView, state.heatEnabled, state.heatReports, state.reports, showMarkers) {
+        heatOverlay.reports = if (state.heatEnabled) state.heatReports else emptyList()
+        extentOverlay.reports = if (showMarkers) state.reports.filter { it.extentEnd != null } else emptyList()
+        mapView?.invalidate()
     }
     LaunchedEffect(overlay, viewModel) {
         overlay.onClusterClick = { cluster, map ->
@@ -298,6 +365,7 @@ private fun MapCanvas(
     }
     LaunchedEffect(
         state.clusters,
+        showMarkers,
         priorityHigh,
         priorityMedium,
         priorityLow,
@@ -315,7 +383,7 @@ private fun MapCanvas(
                 clusterTextColor = labelColor,
             )
         }
-        overlay.clusters = state.clusters
+        overlay.clusters = if (showMarkers) state.clusters else emptyList()
         mapView?.invalidate()
     }
 
@@ -326,6 +394,17 @@ private fun MapCanvas(
             onFilter = viewModel::setPriorityFilter,
             hasExtraFilters = state.reportFilters != MapReportFilters(),
             onOpenFilters = { filtersOpen = true },
+            heatEnabled = state.heatEnabled,
+            onHeatToggle = viewModel::toggleHeat,
+            recyclingVisible = recyclingVisible,
+            onRecyclingToggle = { recyclingVisible = !recyclingVisible },
+            recyclingStatus = when {
+                !recyclingVisible -> null
+                recyclingLoading -> "Buscando puntos de reciclaje…"
+                recyclingError -> "No pudimos cargar los puntos. Desactiva y vuelve a activar Reciclaje."
+                recyclingPoints.isEmpty() -> "No hay puntos de reciclaje en esta área."
+                else -> "R · Puntos de reciclaje"
+            },
         )
         Box(
         modifier = Modifier
@@ -400,7 +479,22 @@ private fun MapCanvas(
             }
         }
 
-        if (state.tooMany) {
+        if (state.heatEnabled) {
+            val notice = when {
+                state.heatLoading -> "Cargando historial…"
+                state.heatError -> "No pudimos cargar el historial. Desactiva y vuelve a activar el mapa de calor."
+                state.heatCapped -> "Vista parcial. Acerca el mapa para incluir todos los reportes de la zona."
+                state.heatReports.isEmpty() -> "No hay registros de los últimos 90 días en esta vista."
+                else -> null
+            }
+            if (notice != null) Surface(
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 90.dp, start = 16.dp, end = 16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shape = EcoShape.md,
+            ) { Text(notice, Modifier.padding(EcoSpacing.sm), style = EcoType.bodySm) }
+        }
+
+        if (state.tooMany && !state.heatEnabled) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -443,7 +537,7 @@ private fun MapCanvas(
             }
         }
 
-        if (visibleSampleCount == 0 && state.clusters.isEmpty() && !state.loading && state.error == null) {
+        if (!state.heatEnabled && visibleSampleCount == 0 && state.clusters.isEmpty() && !state.loading && state.error == null) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -551,6 +645,11 @@ private fun MapControls(
     onFilter: (Priority) -> Unit,
     hasExtraFilters: Boolean,
     onOpenFilters: () -> Unit,
+    heatEnabled: Boolean,
+    onHeatToggle: () -> Unit,
+    recyclingVisible: Boolean,
+    onRecyclingToggle: () -> Unit,
+    recyclingStatus: String?,
 ) {
     val scheme = MaterialTheme.colorScheme
     Column(
@@ -577,7 +676,36 @@ private fun MapControls(
                             modifier = Modifier.weight(1f), color = priorityColor(priority))
                     }
                 }
-                PriorityLegend()
+                if (heatEnabled) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("Menor", style = EcoType.caption)
+                        Box(Modifier.weight(1f).height(6.dp).background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                listOf(Color(0xFFFFD949), Color(0xFFF47C22), priorityColor(Priority.HIGH)),
+                            ),
+                            CircleShape,
+                        ))
+                        Text("Mayor", style = EcoType.caption)
+                    }
+                    Text("Concentración en 90 días · incluye reportes resueltos", style = EcoType.caption,
+                        color = scheme.onSurfaceVariant)
+                } else PriorityLegend()
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    com.ecosoft.app.core.designsystem.component.FilterPill(
+                        "Reciclaje", recyclingVisible, onRecyclingToggle,
+                        modifier = Modifier.padding(end = EcoSpacing.xs),
+                    )
+                    Text("Mapa de calor", style = EcoType.labelLg, modifier = Modifier.weight(1f))
+                    androidx.compose.material3.Switch(checked = heatEnabled, onCheckedChange = { onHeatToggle() })
+                }
+                recyclingStatus?.let { Text(it, style = EcoType.caption, color = scheme.onSurfaceVariant) }
             }
         }
     }
@@ -591,12 +719,7 @@ private fun FilterHeading(title: String) {
     }
 }
 
-@Composable
-private fun priorityColor(priority: Priority): Color = when (priority) {
-    Priority.HIGH -> EcoTheme.colors.priorityHigh
-    Priority.MEDIUM -> EcoTheme.colors.priorityMedium
-    Priority.LOW -> EcoTheme.colors.priorityLow
-}
+
 
 @Composable
 private fun PriorityLegend() {
@@ -670,7 +793,7 @@ private fun MapFilterDialog(
                 }
                 FilterGroup("Estado") {
                     (listOf(null) + ReportStatus.entries).forEach { status ->
-                        MapFilterOption(status?.label ?: "Todos", filters.status == status, { filters = filters.copy(status = status) })
+                        MapFilterOption(status?.label ?: "Activos", filters.status == status, { filters = filters.copy(status = status) })
                     }
                 }
                 FilterGroup("Fecha") {
@@ -679,11 +802,8 @@ private fun MapFilterDialog(
                             { filters = filters.copy(days = days) })
                     }
                 }
-                FilterGroup("Zona sensible") {
-                    MapFilterOption("Cualquier zona", filters.zoneId == null, { filters = filters.copy(zoneId = null) })
-                    zones.zones.filter { it.isActive }.forEach { zone ->
-                        MapFilterOption(zone.name, filters.zoneId == zone.id, { filters = filters.copy(zoneId = zone.id) })
-                    }
+                com.ecosoft.app.ui.zones.ZoneFilterPicker(zones.zones, filters.zoneId) { id ->
+                    filters = filters.copy(zoneId = id)
                 }
                 if (zones.loading) Text("Cargando zonas…", style = EcoType.bodySm)
                 if (zones.error != null) EcoTextAction("Volver a cargar zonas", zonesViewModel::load)

@@ -116,6 +116,11 @@ fun HomeScreen(
                 emphasized = true,
             )
 
+            com.ecosoft.app.core.designsystem.component.EcoTextAction(
+                text = "Reportes guardados",
+                onClick = onOpenPending,
+            )
+
             state.pendingDraft?.let { draft ->
                 EcoCard(
                     onClick = { onContinueDraft(draft.clientUuid) },

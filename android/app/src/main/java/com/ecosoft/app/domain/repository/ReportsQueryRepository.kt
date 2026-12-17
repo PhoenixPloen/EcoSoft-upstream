@@ -6,7 +6,7 @@ import com.ecosoft.app.domain.model.ReportPage
 import com.ecosoft.app.domain.model.ReportQueryResult
 import com.ecosoft.app.domain.model.ReportStatus
 
-/** Read-side API for the map, history and detail (D5). */
+/** Report access for the map, history and detail. */
 interface ReportsQueryRepository {
     suspend fun mapReports(
         bbox: String,
@@ -22,12 +22,18 @@ interface ReportsQueryRepository {
         mapReports(bbox, priorities, pageSize)
 
     suspend fun detail(reportId: String): ReportDetail
+    suspend fun correctCategory(reportId: String, categoryId: Int, expectedCategoryId: Int): ReportDetail
 
     /** Authenticated absolute URL for a `/v1/media/...` path. */
     fun mediaUrl(path: String?): String?
 }
 
-data class MapReportFilters(val status: ReportStatus? = null, val days: Long? = null, val zoneId: String? = null)
+data class MapReportFilters(
+    val status: ReportStatus? = null,
+    val days: Long? = null,
+    val zoneId: String? = null,
+    val includeResolved: Boolean = false,
+)
 
 /** Priority list used by the map filters (wire values). */
 fun Set<Priority>.toWireList(): String? =

@@ -273,6 +273,7 @@ export class FakeReportsService implements ReportsService {
   listImpl?: ReportsService['list'];
   getImpl?: ReportsService['get'];
   historyImpl?: ReportsService['getHistory'];
+  correctCategoryImpl?: ReportsService['correctCategory'];
   changeStatusImpl?: ReportsService['changeStatus'];
   existing = new Map<string, ReportRecord>();
   nextCreated = true;
@@ -329,6 +330,15 @@ export class FakeReportsService implements ReportsService {
         createdAt: new Date('2026-11-29T21:00:00.000Z'),
       },
     ];
+  }
+
+  async correctCategory(
+    id: string,
+    actorId: string,
+    input: Parameters<ReportsService['correctCategory']>[2],
+  ): ReturnType<ReportsService['correctCategory']> {
+    if (this.correctCategoryImpl !== undefined) return this.correctCategoryImpl(id, actorId, input);
+    return { report: sampleReport({ id, userId: actorId }), history: [] };
   }
 
   async changeStatus(

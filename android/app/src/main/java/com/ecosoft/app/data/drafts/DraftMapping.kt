@@ -3,6 +3,7 @@ package com.ecosoft.app.data.drafts
 import com.ecosoft.app.domain.model.DetectedLabel
 import com.ecosoft.app.domain.model.DraftStatus
 import com.ecosoft.app.domain.model.ReportDraft
+import com.ecosoft.app.domain.model.ReportArea
 import com.ecosoft.app.domain.model.Severity
 
 /** Pure entity <-> domain mapping, unit tested without Room. */
@@ -33,6 +34,9 @@ object DraftMapping {
             nextAttemptAtEpochMs = draft.nextAttemptAtEpochMs,
             userId = draft.userId,
             updatedAtEpochMs = now,
+            endLatitude = draft.extentEnd?.latitude,
+            endLongitude = draft.extentEnd?.longitude,
+            area = draft.area.name,
         )
 
     fun toDomain(entity: DraftReportEntity): ReportDraft = ReportDraft(
@@ -59,6 +63,14 @@ object DraftMapping {
         attempts = entity.attempts,
         nextAttemptAtEpochMs = entity.nextAttemptAtEpochMs,
         userId = entity.userId,
+        extentEnd = if (entity.endLatitude != null && entity.endLongitude != null) {
+            com.ecosoft.app.domain.model.GeoPoint(entity.endLatitude, entity.endLongitude, null, 0)
+        } else null,
+        area = if (entity.endLatitude != null && entity.endLongitude != null) {
+            ReportArea.SEGMENT
+        } else {
+            runCatching { ReportArea.valueOf(entity.area) }.getOrDefault(ReportArea.POINT)
+        },
     )
 
     fun encodeLabels(labels: List<DetectedLabel>): String =

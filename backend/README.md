@@ -363,32 +363,61 @@ client-provided `typeWeight` or `stream`.
    - returns **201** (or **200** on an idempotent replay) with `category.stream`
      and the full `priority.breakdown`.
 
-### Priority engine
+### Prioridad sanitaria y ambiental (v4)
 
-```text
-score = 0.35·S + 0.25·T + 0.25·P + 0.15·F
+EcoSoft ayuda a la ciudadanía a comunicar acumulaciones y a la municipalidad a decidir dónde actuar primero para reducir la exposición a residuos en espacios públicos. El Decreto Legislativo 1278, artículo 30, respalda el criterio de peligrosidad del catálogo. La guía de la OMS sobre residuos sólidos y salud explica las vías de exposición y la mayor vulnerabilidad de los niños. Los pesos, distancias y umbrales de abajo son parámetros operativos del proyecto.
 
-S severity   (severity − 1) / 2 × 100           → 0 / 50 / 100
-T type       categories.type_weight             → 0..100 (server-owned)
-P proximity  max 100 · weight · (1 − d/500)     → d = max(0, distance − radius)
-F frequency  min(100, max(0, n − 1) · 25)       → n active reports ≤75 m / 30 d
-```
+| Factor | Peso | Cálculo |
+| --- | ---: | --- |
+| Tipo de residuo | 60 % | Puntaje de 0 a 100 en el catálogo del servidor. |
+| Cercanía a zona sensible | 20 % | Mayor aporte entre las zonas a menos de 300 m. Disminuye de forma lineal con la distancia al borde. |
+| Recurrencia | 15 % | Cada reporte adicional de los últimos 30 días, a 50 m o menos, agrega 20 al factor hasta 100. Incluye casos resueltos. |
+| Percepción ciudadana | 5 % | La valoración baja, media o alta aporta 0, 2.5 o 5 puntos al total. |
 
-Levels: `≥70 alta`, `40–69.99 media`, `<40 baja`. A `peligroso` stream with a
-resulting **baja** level is raised to `PRIORITY_MEDIA_MIN` (40) and `media`;
-the breakdown keeps `scoreBeforeFloor` and `appliedFloor: true`.
+- Baja por debajo de 34, media desde 34 y alta desde 67. El catálogo peligroso tiene un mínimo de prioridad media.
+- Un reporte aislado de papel vale 12 puntos con percepción baja y 17 con percepción alta. Un residuo peligroso dentro de un colegio vale 78 puntos aun con percepción baja.
+- El puntaje es una herramienta operativa para ordenar la atención. La persona confirma la categoría sugerida y la municipalidad verifica la evidencia.
+- Android ofrece una capa histórica separada de 90 días. Amarillo, naranja y rojo representan concentraciones crecientes, combinando proximidad entre reportes y su prioridad. Los filtros de marcadores y el estado resuelto no excluyen datos del historial. La capa muestra un aviso cuando el resultado del área llega al límite.
+- El reporte puede tener un punto o un tramo recto desde un inicio hasta un fin de 5 m a 2 km. Para calles con curvas o acumulaciones separadas pueden usarse varios tramos. La distancia del tramo a una zona o a un reporte es la mínima entre sus geometrías.
 
-`src/modules/priority/priority.service.ts` is pure (no I/O) and fully unit
-tested, including the verified 81.0 example and the 12-category golden table.
-SQL inputs live in `priority.repository.ts` (GiST distance/count queries).
-`PRIORITY_*` variables are validated at boot and every breakdown stores
-`configVersion` (default 2).
+Al confirmar una categoría peligrosa, la aplicación muestra una orientación para reportar sin manipular el residuo. En la cámara con flash, de 18:00 a 06:00 el modo inicial es encendido, según la hora del dispositivo. Durante el día es automático. La persona puede cambiarlo.
 
-**Verified example:** hazardous T=100, severity Alta S=100, school edge 200 m
-(weight 0.9 → P=54), 3 active reports (F=50) → `35 + 25 + 13.5 + 7.5 = 81.0`
-→ **alta**.
+En el registro con correo, la fecha se usa para la verificación y no se guarda en el perfil. El aviso para menores de 14 años indica cómo reportar con ayuda de un adulto. El reglamento peruano exige el consentimiento de quien ejerce la patria potestad o tutela en los supuestos correspondientes. Consulta los artículos 22 y 25 del [Decreto Supremo 016-2024-JUS](https://cdn.www.gob.pe/uploads/document/file/7568330/6426760-decreto-supremo-n-016-2024-jus-reglamento-de-la-ley-n-29733-ley-de-proteccion-de-datos-personales-publicado-nov-2024.pdf#page=8).
+
+Fuentes de referencia: [Decreto Legislativo 1278](https://busquedas.elperuano.pe/api/visor_html/1466666-4) y [OMS, residuos sólidos y salud](https://www.who.int/tools/compendium-on-health-and-environment/solid-waste).
 
 ### Clusters, zones and recomputation
+
+El piloto municipal de San Marcos toma como referencia el Cercado de Lima. La bandeja permite activar el filtro **Entorno de San Marcos**, que consulta si el punto o tramo cae en la huella del campus o a hasta 300 m de ella. Se activa en la primera apertura de la bandeja y se puede desactivar para consultar otras zonas. El ámbito del piloto corresponde a la atención del Cercado de Lima por la [Municipalidad Metropolitana de Lima](https://www.gob.pe/institucion/munilima/organizacion).
+
+La migración 016 activa nueve receptores en el entorno: la Ciudad Universitaria, cinco centros educativos, dos centros de salud y un tramo de referencia del río Rímac. El corredor hídrico usa un búfer de 12 m desde el eje cartografiado y es aproximado. Los contornos y ejes tienen atribución a [OpenStreetMap](https://www.openstreetmap.org/copyright). La [UNMSM](https://www.unmsm.edu.pe/comunidad/vida-universitaria) ubica su Ciudad Universitaria en el Cercado de Lima.
+
+Para cargar huellas cartográficas, aplica primero la migración 014. El archivo [zonas-la-victoria.geojson](data/zonas-la-victoria.geojson) es una muestra de cuatro polígonos de La Victoria. Incluye escuelas y establecimientos de salud. Los datos provienen de [OpenStreetMap](https://www.openstreetmap.org/copyright) y se distribuyen bajo ODbL.
+
+```powershell
+npm run db:migrate
+npm run db:import-zones -- data/zonas-la-victoria.geojson correo-municipal
+npm run db:recompute
+```
+
+Puedes usar otro GeoJSON exportado de OpenStreetMap mediante [Overpass Turbo](https://wiki.openstreetmap.org/wiki/Overpass_turbo/GeoJSON). El importador admite escuelas, centros de salud y cuerpos de agua con geometría Polygon o MultiPolygon e identificador `way/…` o `relation/…`. Registra mapas con una cuenta municipal existente, evita duplicados por identificador y conserva los círculos manuales de la base. La muestra es parcial y sus contornos corresponden a la cartografía disponible.
+
+Si el entorno tiene variables `PRIORITY_W_*` configuradas, valida sus valores y la versión antes de recalcular. Actualiza la API y aplica las migraciones antes de distribuir Android.
+
+### Corrección de categoría
+
+El ciudadano puede corregir el tipo de un reporte propio mientras se encuentre pendiente. La solicitud `PATCH /v1/reports/{id}/category` lleva el ID actual y el nuevo. Se bloquea el reporte durante la transacción para coordinar la corrección con el inicio de atención. El servicio vuelve a calcular la prioridad con el catálogo y registra los nombres y puntajes anteriores y nuevos en el historial que consulta la municipalidad. Un reintento de la misma corrección no duplica el historial.
+
+### Direcciones, zonas sensibles y reciclaje
+
+El formulario de Android guía al usuario por Residuo, Ubicación y Revisar. En Ubicación se distingue entre un solo punto y un tramo de calle. Un tramo exige confirmar por separado A (inicio) y B (fin). La ubicación del teléfono puede usarse explícitamente para cualquiera de los dos extremos. Mientras se marca B, el mapa muestra A como referencia. Un borrador puede conservar el tramo incompleto hasta que el ciudadano lo termine.
+
+La dirección se consulta con el geocodificador de Android. Si este no responde, la app puede mostrar una referencia aproximada de calles cerca de San Marcos a partir de datos locales de OpenStreetMap. La miniatura muestra el pin seleccionado o una franja que estima el alcance entre ambos extremos.
+
+La migración `018_lima_oeste_zones.sql` amplía la cobertura al entorno de Lima oeste y al área colindante del Callao. Incluye principalmente centros educativos y de salud identificados en OpenStreetMap. Donde el mapa trae solo un punto se usa un radio referencial de 20 m. Se aplica el mismo cálculo de exposición que en el piloto. La base espacial y las consultas se ejecutan en la API, y Android dibuja las zonas visibles en el mapa. [Datos de OpenStreetMap y licencia ODbL](https://www.openstreetmap.org/copyright).
+
+La migración `019_published_recycling_points.sql` incorpora estaciones publicadas por sus operadores o la Municipalidad Metropolitana de Lima. `GET /v1/recycling-points/published` muestra puntos activos con fuente pública en el rectángulo consultado y permite buscar desde un borrador sin iniciar sesión. Android recomienda estaciones compatibles a hasta 3 km y distingue sus marcadores de los reportes. Los pines corresponden a los locales de referencia. [Programa Recicla Consciente](https://reciclaconsciente.pe/unete/) · [Anexo municipal de estaciones](https://sinia.minam.gob.pe/sites/default/files/archivos/public/docs/ilovepdf_merged%20%2864%29.pdf#page=172) · [Guía del MINAM](https://perulimpio.minam.gob.pe/yo-reciclo/).
+
 
 - A report joins the nearest **active** cluster within 75 m whose
   `last_seen_at` is within 30 days; otherwise a cluster is created. Centroid is
@@ -398,7 +427,7 @@ SQL inputs live in `priority.repository.ts` (GiST distance/count queries).
 - Zone weights are server-derived: `cuerpo_agua=1.00`, `colegio=0.90`,
   `centro_salud=0.80`, `otro=0.60`; radius 20–500 m.
 - Zone create/update/delete enqueues `zone_recompute`; the worker (started only
-  by `server.ts`, every 2 s) recomputes active reports within 500 m of the zone
+  by `server.ts`, every 2 s) recomputes active reports within the configured influence of the zone
   edge. That is what makes “priority rises ≤30 s after zone creation” true.
 - Status changes (`pendiente→en_atencion`, `en_atencion→resuelto`,
   `en_atencion→pendiente` with note, `resuelto→en_atencion` with note) validate

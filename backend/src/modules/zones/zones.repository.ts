@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
 import { getPool } from '../../db/pool.js';
 import { AppError } from '../../lib/http-error.js';
-import type { BBox, ZoneRecord, ZoneType } from '../reports/types.js';
+import type { BBox, ZoneFootprint, ZoneRecord, ZoneType } from '../reports/types.js';
 import { enqueueZoneRecompute, type EnqueuedJob } from '../priority/priority.repository.js';
 
 export interface ZoneListFilter {
@@ -52,9 +52,11 @@ interface RawZoneRow {
   readonly latitude: number;
   readonly longitude: number;
   readonly radius_m: number;
+  readonly footprint_json: ZoneFootprint | null;
   readonly weight: number;
   readonly is_active: boolean;
-  readonly created_by: string;
+  readonly created_by: string | null;
+  readonly source_ref: string | null;
   readonly created_at: Date;
   readonly updated_at: Date;
 }
@@ -65,9 +67,12 @@ const ZONE_SELECT = `id,
        ST_Y(center::geometry) AS latitude,
        ST_X(center::geometry) AS longitude,
        radius_m,
+       ST_AsGeoJSON(ST_Multi(ST_SimplifyPreserveTopology(footprint::geometry, 0.00002)))::json
+         AS footprint_json,
        weight::float8 AS weight,
        is_active,
        created_by,
+       source_ref,
        created_at,
        updated_at`;
 
@@ -79,9 +84,11 @@ function mapZone(row: RawZoneRow): ZoneRecord {
     latitude: row.latitude,
     longitude: row.longitude,
     radiusM: row.radius_m,
+    ...(row.footprint_json === null ? {} : { footprint: row.footprint_json }),
     weight: row.weight,
     isActive: row.is_active,
     createdBy: row.created_by,
+    ...(row.source_ref === null ? {} : { sourceRef: row.source_ref }),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -99,12 +106,12 @@ export class PgZonesRepository implements ZonesRepository {
     if (filter.bbox !== undefined) {
       const { minLng, minLat, maxLng, maxLat } = filter.bbox;
       clauses.push(
-        `z.center && ST_MakeEnvelope(${add(minLng)}, ${add(minLat)}, ${add(maxLng)}, ${add(maxLat)}, 4326)::geography`,
+        `COALESCE(z.footprint::geography, z.center::geography) && ST_MakeEnvelope(${add(minLng)}, ${add(minLat)}, ${add(maxLng)}, ${add(maxLat)}, 4326)::geography`,
       );
     }
     if (filter.near !== undefined) {
       clauses.push(
-        `ST_DWithin(z.center, ${add(
+        `ST_DWithin(COALESCE(z.footprint::geography, z.center::geography), ${add(
           `SRID=4326;POINT(${filter.near.longitude} ${filter.near.latitude})`,
         )}::geography, ${add(filter.near.radiusM)})`,
       );
@@ -183,12 +190,17 @@ export class PgZonesRepository implements ZonesRepository {
         sets.push(`type = ${add(input.type)}`);
         sets.push(`weight = ${add(input.weight ?? before.weight)}`);
       }
-      if (input.latitude !== undefined && input.longitude !== undefined) {
+      if (
+        before.footprint_json === null &&
+        input.latitude !== undefined &&
+        input.longitude !== undefined
+      ) {
         sets.push(
           `center = ST_SetSRID(ST_MakePoint(${add(input.longitude)}, ${add(input.latitude)}), 4326)::geography`,
         );
       }
-      if (input.radiusM !== undefined) sets.push(`radius_m = ${add(input.radiusM)}`);
+      if (before.footprint_json === null && input.radiusM !== undefined)
+        sets.push(`radius_m = ${add(input.radiusM)}`);
 
       if (sets.length === 0) {
         await client.query('COMMIT');

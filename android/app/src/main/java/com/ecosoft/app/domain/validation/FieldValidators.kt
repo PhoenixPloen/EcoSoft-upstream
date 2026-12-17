@@ -28,7 +28,7 @@ object FieldValidators {
     ): String? = when {
         value == null -> "Selecciona tu fecha de nacimiento"
         value > today -> "La fecha de nacimiento no puede estar en el futuro"
-        value > today.minusYears(14) -> "Debes tener al menos 14 años"
+        value > today.minusYears(14) -> "Pide ayuda a tu madre, padre o tutor para reportar desde su cuenta."
         else -> null
     }
 

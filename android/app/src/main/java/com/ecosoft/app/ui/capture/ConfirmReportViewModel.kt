@@ -4,6 +4,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ecosoft.app.core.network.DomainError
+import com.ecosoft.app.core.session.SessionManager
+import com.ecosoft.app.data.sync.ConnectivityObserver
+import com.ecosoft.app.domain.model.UserRole
 import com.ecosoft.app.data.location.LocationProvider
 import com.ecosoft.app.data.sync.SyncTrigger
 import com.ecosoft.app.data.vision.ImageLabelerClient
@@ -16,6 +19,7 @@ import com.ecosoft.app.domain.model.DraftStatus
 import com.ecosoft.app.domain.model.GeoPoint
 import com.ecosoft.app.domain.model.ReportCategory
 import com.ecosoft.app.domain.model.ReportDraft
+import com.ecosoft.app.domain.model.ReportArea
 import com.ecosoft.app.domain.model.Severity
 import com.ecosoft.app.domain.repository.Catalog
 import com.ecosoft.app.domain.repository.CatalogRepository
@@ -36,6 +40,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeoutException
+
+internal enum class LocationTarget { POINT, START, END }
 
 data class ConfirmUiState(
     val loading: Boolean = true,
@@ -58,7 +64,7 @@ data class ConfirmUiState(
         get() = catalog?.categories?.firstOrNull { it.id == draft?.categoryId }
 
     val hasLocation: Boolean
-        get() = CaptureDraftValidator.validateLocation(draft?.latitude, draft?.longitude) == null
+        get() = draft?.let { CaptureDraftValidator.validateArea(it) == null } == true
 
     val canSubmit: Boolean
         get() = draft != null &&
@@ -80,6 +86,8 @@ class ConfirmReportViewModel @Inject constructor(
     private val locationProvider: LocationProvider,
     private val reportRepository: ReportRepository,
     private val syncTrigger: SyncTrigger,
+    private val sessions: SessionManager,
+    private val connectivity: ConnectivityObserver,
 ) : ViewModel() {
 
     private val draftId: String = savedStateHandle["draftId"] ?: ""
@@ -97,12 +105,12 @@ class ConfirmReportViewModel @Inject constructor(
     private fun load() {
         viewModelScope.launch {
             val draft = drafts.find(draftId)
-            if (draft == null) {
+            if (draft == null || (draft.userId != null && draft.userId != sessions.currentUser.value?.id)) {
                 _state.update { it.copy(loading = false, formError = "No encontramos el borrador") }
                 return@launch
             }
             _state.update { it.copy(draft = draft, loading = false) }
-            if (!_state.value.hasLocation) refreshLocation()
+            if (draft.area == ReportArea.POINT && !_state.value.hasLocation) refreshLocation()
             val catalogJob = async { loadCatalog() }
             val labelsJob = async { runLabeling(draft.imagePath) }
             val catalog = catalogJob.await()
@@ -136,6 +144,8 @@ class ConfirmReportViewModel @Inject constructor(
         val startedAt = android.os.SystemClock.elapsedRealtime()
         val labels = try {
             labeler.label(path)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: TimeoutException) {
             android.util.Log.e("EcoCapture", "ML Kit timed out after 8 s", error)
             emptyList()
@@ -161,8 +171,22 @@ class ConfirmReportViewModel @Inject constructor(
         viewModelScope.launch { loadCatalog() }
     }
 
-    fun refreshLocation() {
-        if (_state.value.draft == null || _state.value.sending) return
+    internal fun selectArea(segment: Boolean) {
+        val draft = _state.value.draft ?: return
+        if (_state.value.sending || segment == (draft.area != ReportArea.POINT)) return
+        locationJob?.cancel()
+        editDraft {
+            it.copy(
+                area = if (segment) ReportArea.SEGMENT_NEEDS_START else ReportArea.POINT,
+                extentEnd = null,
+            )
+        }
+        _state.update { it.copy(locationLoading = false, locationError = null) }
+    }
+
+    internal fun refreshLocation(target: LocationTarget = LocationTarget.POINT) {
+        val draft = _state.value.draft ?: return
+        if (_state.value.sending || !supportsTarget(draft, target)) return
         locationJob?.cancel()
         _state.update { it.copy(locationLoading = true, locationError = null) }
         locationJob = viewModelScope.launch {
@@ -184,25 +208,57 @@ class ConfirmReportViewModel @Inject constructor(
                 }
                 return@launch
             }
-            saveLocation(location.latitude, location.longitude, location.accuracyM)
+            val applied = applyLocation(location, target)
             _state.update {
-                it.copy(location = location, locationLoading = false)
+                it.copy(
+                    location = location,
+                    locationLoading = false,
+                    locationError = if (applied) null else "El fin debe quedar a entre 5 metros y 2 kilómetros del inicio.",
+                )
             }
         }
     }
 
-    fun selectLocation(latitude: Double, longitude: Double) {
-        if (_state.value.sending || CaptureDraftValidator.validateLocation(latitude, longitude) != null) return
+    internal fun selectLocation(latitude: Double, longitude: Double, target: LocationTarget = LocationTarget.POINT): Boolean {
+        if (CaptureDraftValidator.validateLocation(latitude, longitude) != null) return false
         locationJob?.cancel()
-        saveLocation(latitude, longitude, accuracyM = null)
+        val applied = applyLocation(GeoPoint(latitude, longitude, null, 0), target)
         _state.update {
-            it.copy(location = null, locationLoading = false, locationError = null)
+            it.copy(locationLoading = false, locationError = null)
         }
+        return applied
     }
 
-    private fun saveLocation(latitude: Double, longitude: Double, accuracyM: Float?) {
-        editDraft { it.copy(latitude = latitude, longitude = longitude, accuracyM = accuracyM) }
+    private fun applyLocation(point: GeoPoint, target: LocationTarget): Boolean {
+        val draft = _state.value.draft ?: return false
+        if (_state.value.sending || !supportsTarget(draft, target)) return false
+        if (target == LocationTarget.END) {
+            val start = GeoPoint(draft.latitude ?: return false, draft.longitude ?: return false, null, 0)
+            if (!validSegment(start, point)) return false
+            editDraft { it.copy(extentEnd = point) }
+        } else {
+            editDraft {
+                it.copy(
+                    latitude = point.latitude,
+                    longitude = point.longitude,
+                    accuracyM = point.accuracyM,
+                    area = if (target == LocationTarget.START) ReportArea.SEGMENT else ReportArea.POINT,
+                    extentEnd = it.extentEnd?.takeIf { end -> target == LocationTarget.START && validSegment(point, end) },
+                )
+            }
+        }
+        return true
     }
+
+    private fun supportsTarget(draft: ReportDraft, target: LocationTarget): Boolean = when (target) {
+        LocationTarget.POINT -> draft.area == ReportArea.POINT
+        LocationTarget.START -> draft.area != ReportArea.POINT
+        LocationTarget.END -> draft.area == ReportArea.SEGMENT
+    }
+
+    private fun validSegment(start: GeoPoint, end: GeoPoint): Boolean =
+        org.osmdroid.util.GeoPoint(start.latitude, start.longitude)
+            .distanceToAsDouble(org.osmdroid.util.GeoPoint(end.latitude, end.longitude)) in 5.0..2_000.0
 
     fun selectCategory(category: ReportCategory) {
         editDraft {
@@ -223,21 +279,45 @@ class ConfirmReportViewModel @Inject constructor(
         _state.update { it.copy(formError = null) }
     }
 
-    fun submit(onCreated: (CreatedReport) -> Unit, onQueued: () -> Unit) {
+    fun saveLocal(onSaved: () -> Unit) {
         val draft = _state.value.draft ?: return
         if (_state.value.sending) return
-        CaptureDraftValidator.firstError(draft)?.let { error ->
+        locationJob?.cancel()
+        _state.update { it.copy(sending = true, locationLoading = false) }
+        viewModelScope.launch {
+            draftWrites.withLock {
+                drafts.save(draft.copy(status = DraftStatus.LOCAL, lastError = null, lastErrorCode = null))
+            }
+            _state.update { it.copy(sending = false) }
+            onSaved()
+        }
+    }
+
+    fun submit(onCreated: (CreatedReport) -> Unit, onQueued: () -> Unit, onSaved: () -> Unit = {}) {
+        val draft = _state.value.draft ?: return
+        if (_state.value.sending) return
+        val user = sessions.currentUser.value?.takeIf { it.role == UserRole.CITIZEN }
+        if (user == null) {
+            saveLocal(onSaved)
+            return
+        }
+        if (draft.userId != null && draft.userId != user.id) return
+        val currentCategory = _state.value.catalog?.categories?.firstOrNull { it.slug == draft.categorySlug }
+        val ownedDraft = draft.copy(userId = user.id, categoryId = currentCategory?.id ?: draft.categoryId)
+        CaptureDraftValidator.firstError(ownedDraft)?.let { error ->
             _state.update { it.copy(formError = error) }
             return
         }
         locationJob?.cancel()
-        _state.update { it.copy(sending = true, formError = null, locationLoading = false) }
+        _state.update { it.copy(draft = ownedDraft, sending = true, formError = null, locationLoading = false) }
         viewModelScope.launch {
             draftWrites.withLock {
-                drafts.save(draft)
+                drafts.save(ownedDraft)
                 drafts.updateStatus(draft.clientUuid, DraftStatus.SYNCING)
             }
-            when (val outcome = reportRepository.submit(draft)) {
+            val outcome = if (connectivity.isOnline.value) reportRepository.submit(ownedDraft)
+            else SubmitOutcome.Queued("Guardado en este celular. Se enviará al recuperar la conexión.")
+            when (outcome) {
                 is SubmitOutcome.Created -> {
                     drafts.updateStatus(
                         draft.clientUuid,

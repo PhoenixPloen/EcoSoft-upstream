@@ -23,6 +23,7 @@
     "db:seed": "tsx src/db/seed.ts",
     "db:reset": "tsx src/db/reset.ts",
     "db:recompute": "tsx src/db/recompute.ts",
+    "db:import-zones": "tsx src/db/import-sensitive-zones.ts",
     "storage:init": "tsx src/db/init-storage.ts",
     "storage:cleanup": "tsx src/db/storage-cleanup.ts",
     "db:set-password": "tsx src/db/set-password.ts"

@@ -1,6 +1,5 @@
 package com.ecosoft.app.ui.municipal
 
-import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -63,20 +61,15 @@ import com.ecosoft.app.core.designsystem.theme.EcoShape
 import com.ecosoft.app.core.designsystem.theme.EcoSpacing
 import com.ecosoft.app.core.designsystem.theme.EcoTheme
 import com.ecosoft.app.core.designsystem.theme.EcoType
-import com.ecosoft.app.domain.map.MapViewport
 import com.ecosoft.app.domain.model.Priority
 import com.ecosoft.app.domain.model.PriorityBreakdown
+import com.ecosoft.app.domain.model.spanishVisionLabels
 import com.ecosoft.app.domain.model.ReportDetail
 import com.ecosoft.app.domain.model.ReportStatus
 import com.ecosoft.app.ui.common.EcoAsyncImage
-import com.ecosoft.app.ui.map.EcoMapView
-import com.ecosoft.app.ui.map.MapMarkerPainter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Marker
 import kotlin.math.roundToInt
 
 /** Municipal detail: breakdown, context and audited actions (D7-T4). */
@@ -199,7 +192,8 @@ fun MunicipalReportDetailScreen(
                                 )
                             }
                         }
-                        if (detail.aiLabels.isNotEmpty()) {
+                        val visibleLabels = detail.aiLabels.spanishVisionLabels()
+                        if (visibleLabels.isNotEmpty()) {
                             EcoCard(modifier = Modifier.fillMaxWidth()) {
                                 Text(
                                     text = "Analizado con IA",
@@ -207,7 +201,7 @@ fun MunicipalReportDetailScreen(
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
-                                    text = detail.aiLabels.joinToString(", ") {
+                                    text = visibleLabels.take(3).joinToString(" · ") {
                                         "${it.text} ${(it.confidence * 100).roundToInt()}%"
                                     },
                                     style = EcoType.bodySm,
@@ -393,7 +387,10 @@ private fun BreakdownCard(breakdown: PriorityBreakdown) {
                 style = EcoType.bodySm,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            BreakdownRow("Severidad", "Una acumulación leve aporta 0 puntos, la moderada la mitad y la grave el máximo.",
+            BreakdownRow("Tipo de residuo", "Riesgo sanitario y ambiental asignado por el catálogo.",
+                breakdown.typeValue, breakdown.typeWeight)
+            HorizontalDivider()
+            BreakdownRow("Percepción ciudadana", "Aporte de lo que observó la persona que hizo el reporte.",
                 breakdown.severityScore, breakdown.severityWeight)
             HorizontalDivider()
             BreakdownRow("Cercanía a una zona sensible",
@@ -401,21 +398,11 @@ private fun BreakdownCard(breakdown: PriorityBreakdown) {
                     ?: "El aporte es cero cuando el punto queda fuera del área de influencia de las zonas sensibles.",
                 breakdown.proximityScore, breakdown.proximityWeight)
             HorizontalDivider()
-            BreakdownRow("Reportes cercanos",
-                if (breakdown.frequencyActiveReports <= 1) "El cálculo registró como máximo un reporte activo en este punto."
-                else "Hay ${breakdown.frequencyActiveReports} reportes activos en el mismo punto.",
+            val neighbors = (breakdown.frequencyActiveReports - 1).coerceAtLeast(0)
+            BreakdownRow("Recurrencia",
+                if (neighbors == 0) "No se registraron otros reportes cercanos en la ventana de cálculo."
+                else "Otros reportes cercanos considerados: $neighbors.",
                 breakdown.frequencyScore, breakdown.frequencyWeight)
-            if (breakdown.typeWeight > 0.0) {
-                HorizontalDivider()
-                BreakdownRow("Tipo de residuo", "Considera el peso asignado a esta categoría.",
-                    breakdown.typeValue, breakdown.typeWeight)
-            } else {
-                Text(
-                    "El tipo de residuo se usa para clasificar el reporte y tiene un peso de 0 % en este cálculo.",
-                    style = EcoType.bodySm,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 }
@@ -446,47 +433,13 @@ private fun BreakdownRow(label: String, description: String, value: Double, weig
     }
 }
 
+
 @Composable
 private fun LocationSection(detail: ReportDetail) {
     Column(verticalArrangement = Arrangement.spacedBy(EcoSpacing.xs)) {
-        Text(
-            text = "Ubicación",
-            style = EcoType.titleMd,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        val markerColor = MaterialTheme.colorScheme.primary.toArgb()
-        EcoMapView(
-            initialViewport = MapViewport(
-                north = detail.location.latitude + 0.003,
-                south = detail.location.latitude - 0.003,
-                east = detail.location.longitude + 0.003,
-                west = detail.location.longitude - 0.003,
-                zoom = 16f,
-            ),
-            interactive = false,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(170.dp)
-                .clip(EcoShape.lg)
-                .semantics {
-                    contentDescription = "Ubicación aproximada del reporte de ${detail.category.name}"
-                },
-            onMapReady = { map -> map.addMunicipalMarker(detail, markerColor) },
-        )
-        Text(
-            text = "© OpenStreetMap contributors",
-            style = EcoType.caption,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = "%.6f, %.6f".format(
-                Locale.ROOT,
-                detail.location.latitude,
-                detail.location.longitude,
-            ),
-            style = EcoType.bodySm,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Text("Ubicación", style = EcoType.titleMd)
+        com.ecosoft.app.ui.map.ReportPlacePreview(detail.location, detail.extentEnd, Modifier.fillMaxWidth().height(170.dp))
+        com.ecosoft.app.ui.map.ReportAddressLines(detail.location, detail.extentEnd)
     }
 }
 
@@ -509,7 +462,8 @@ private fun TimelineSection(detail: ReportDetail) {
                 Spacer(Modifier.width(EcoSpacing.sm))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = event.toStatus.label,
+                        text = if (event.categoryChange == null) event.toStatus.label
+                            else "Tipo de residuo corregido por el ciudadano",
                         style = EcoType.labelLg,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -518,11 +472,19 @@ private fun TimelineSection(detail: ReportDetail) {
                         style = EcoType.caption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    event.note?.takeIf { it.isNotBlank() }?.let { note ->
+                    val change = event.categoryChange
+                    val note = change?.let { "${it.previousName} → ${it.newName}" } ?: event.note
+                    note?.takeIf { it.isNotBlank() }?.let {
                         Text(
-                            text = note,
+                            text = it,
                             style = EcoType.bodySm,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (change != null) {
+                        Text(
+                            "Puntaje ${change.previousPriorityScore.roundToInt()} → ${change.newPriorityScore.roundToInt()}",
+                            style = EcoType.caption,
                         )
                     }
                 }
@@ -659,27 +621,6 @@ private fun StatusDialog(
     )
 }
 
-/** Static mini-map marker (mirrors the citizen detail card). */
-private fun MapView.addMunicipalMarker(detail: ReportDetail, color: Int) {
-    if (overlays.any { it is Marker }) return
-    overlays.add(
-        Marker(this).apply {
-            position = GeoPoint(detail.location.latitude, detail.location.longitude)
-            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-            icon = BitmapDrawable(
-                resources,
-                MapMarkerPainter.pin(
-                    context = context,
-                    color = color,
-                    label = detail.category.name.take(1).uppercase(),
-                ),
-            )
-            setInfoWindow(null)
-            setOnMarkerClickListener { _, _ -> true }
-        },
-    )
-    invalidate()
-}
 
 private fun formatDate(epochMs: Long): String {
     if (epochMs <= 0) return ""

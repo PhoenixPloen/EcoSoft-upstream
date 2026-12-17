@@ -84,7 +84,7 @@ fun ZonesScreen(
                 if (selectMode) {
                     selectMode = false
                     viewModel.startCreate(latitude, longitude)
-                } else if (state.form != null) {
+                } else if (state.form?.imported == false) {
                     viewModel.updateForm {
                         it.copy(latitude = latitude, longitude = longitude)
                     }
@@ -278,7 +278,8 @@ fun ZonesScreen(
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
-                                    text = "${SensitiveZone.typeLabel(zone.type)} · ${zone.radiusM} m",
+                                    text = "${SensitiveZone.typeLabel(zone.type)} · " +
+                                        if (zone.footprint.isEmpty()) "${zone.radiusM} m" else "Contorno del mapa",
                                     style = EcoType.bodySm,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -415,7 +416,7 @@ private fun ZoneFormCard(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "Radio: ${form.radiusM} m",
+                    text = if (form.imported) "Contorno de OpenStreetMap" else "Radio: ${form.radiusM} m",
                     style = EcoType.labelLg,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
@@ -426,14 +427,15 @@ private fun ZoneFormCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Slider(
+            if (!form.imported) Slider(
                 value = form.radiusM.toFloat(),
                 onValueChange = { value -> onChange { it.copy(radiusM = value.roundToInt()) } },
                 valueRange = 20f..500f,
                 steps = 47,
             )
             Text(
-                text = "Centro: %.5f, %.5f · toca el mapa para moverlo".format(
+                text = if (form.imported) "© OpenStreetMap contributors · ODbL"
+                else "Centro: %.5f, %.5f · toca el mapa para moverlo".format(
                     form.latitude,
                     form.longitude,
                 ),

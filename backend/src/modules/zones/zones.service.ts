@@ -14,6 +14,8 @@ export interface ZoneResponse {
   readonly type: ZoneType;
   readonly center: { readonly latitude: number; readonly longitude: number };
   readonly radiusM: number;
+  readonly footprint?: ZoneRecord['footprint'];
+  readonly sourceRef?: string;
   readonly weight: number;
   readonly isActive: boolean;
   readonly createdAt: string;
@@ -54,6 +56,8 @@ export function serializeZone(zone: ZoneRecord): ZoneResponse {
     type: zone.type,
     center: { latitude: zone.latitude, longitude: zone.longitude },
     radiusM: zone.radiusM,
+    ...(zone.footprint === undefined ? {} : { footprint: zone.footprint }),
+    ...(zone.sourceRef === undefined ? {} : { sourceRef: zone.sourceRef }),
     weight: zone.weight,
     isActive: zone.isActive,
     createdAt: zone.createdAt.toISOString(),

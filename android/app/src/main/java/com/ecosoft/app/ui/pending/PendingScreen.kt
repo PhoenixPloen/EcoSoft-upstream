@@ -58,6 +58,8 @@ fun PendingScreen(
     onBack: () -> Unit,
     onReview: (String) -> Unit,
     onStartCapture: () -> Unit,
+    guest: Boolean,
+    onLogin: () -> Unit,
     viewModel: PendingViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -70,7 +72,7 @@ fun PendingScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         EcoTopBar(
-            title = "Reportes pendientes",
+            title = if (guest) "Reportes guardados" else "Reportes pendientes",
             navigationIcon = EcoIcons.Back,
             onNavigationClick = onBack,
         )
@@ -78,19 +80,28 @@ fun PendingScreen(
             state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-            state.items.isEmpty() -> SyncedState(onStartCapture = onStartCapture)
+            state.items.isEmpty() -> SyncedState(onStartCapture = onStartCapture, guest = guest)
             else -> {
                 Column(modifier = Modifier.padding(horizontal = EcoSpacing.page)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = buildSummary(state.waiting, state.withError),
+                            text = buildSummary(state.saved, state.waiting, state.withError),
                             style = EcoType.bodySm,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
                         )
-                        EcoTextAction(text = "Reintentar todo", onClick = viewModel::retryAll)
+                        if (!guest && state.items.any { it.draft.userId != null && it.draft.status == DraftStatus.RETRYABLE }) {
+                            EcoTextAction(text = "Reintentar todo", onClick = viewModel::retryAll)
+                        }
                     }
-                    if (!state.online) {
+                    if (guest) {
+                        Text(
+                            "Puedes revisar tus borradores sin conexión. Inicia sesión cuando tengas internet para enviarlos.",
+                            style = EcoType.bodySm,
+                            modifier = Modifier.padding(vertical = EcoSpacing.sm),
+                        )
+                        EcoPrimaryButton("Iniciar sesión para enviar", onLogin, fullWidth = true)
+                    } else if (!state.online) {
                         Surface(
                             color = MaterialTheme.colorScheme.tertiaryContainer,
                             shape = EcoShape.md,
@@ -111,6 +122,13 @@ fun PendingScreen(
                                 )
                             }
                         }
+                    }
+                    if (!guest && state.items.any { it.draft.userId == null || it.draft.status == DraftStatus.LOCAL }) {
+                        Text(
+                            "Abre un borrador para confirmar los datos y enviarlo con tu cuenta.",
+                            style = EcoType.bodySm,
+                            modifier = Modifier.padding(top = EcoSpacing.sm),
+                        )
                     }
                     if (state.storageWarning) {
                         Text(
@@ -171,7 +189,7 @@ fun PendingScreen(
 }
 
 @Composable
-private fun SyncedState(onStartCapture: () -> Unit) {
+private fun SyncedState(onStartCapture: () -> Unit, guest: Boolean) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -186,12 +204,12 @@ private fun SyncedState(onStartCapture: () -> Unit) {
             tint = EcoTheme.colors.success,
         )
         Text(
-            text = "Todo está sincronizado",
+            text = if (guest) "Aún no hay reportes guardados" else "Todo está sincronizado",
             style = EcoType.titleMd,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-            text = "No tienes reportes esperando conexión.",
+            text = if (guest) "Puedes tomar una foto y guardar el reporte en este celular." else "No tienes reportes esperando conexión.",
             style = EcoType.bodyMd,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -242,7 +260,8 @@ private fun PendingCard(
                     }
                 }
                 Text(
-                    text = "${formatRelative(draft.capturedAtEpochMs)} · ${localStatusLabel(draft.status)}",
+                    text = "${formatRelative(draft.capturedAtEpochMs)} · " +
+                        if (draft.userId == null) "Guardado en el celular" else localStatusLabel(draft.status),
                     style = EcoType.bodySm,
                     color = if (draft.status == DraftStatus.NEEDS_REVIEW ||
                         draft.status == DraftStatus.PERMANENT_FAILURE
@@ -276,14 +295,13 @@ private fun PendingCard(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            when (draft.status) {
-                DraftStatus.QUEUED, DraftStatus.RETRYABLE -> {
+            when {
+                draft.status == DraftStatus.SYNCING -> Unit
+                draft.userId == null || draft.status in setOf(
+                    DraftStatus.DRAFT, DraftStatus.LOCAL, DraftStatus.NEEDS_REVIEW,
+                ) -> EcoTextAction(text = "Revisar", onClick = onReview)
+                draft.status == DraftStatus.QUEUED || draft.status == DraftStatus.RETRYABLE ->
                     EcoTextAction(text = "Reintentar", onClick = onRetry)
-                }
-                DraftStatus.NEEDS_REVIEW -> {
-                    EcoTextAction(text = "Revisar", onClick = onReview)
-                }
-                else -> Unit
             }
             if (draft.status != DraftStatus.SYNCING && draft.status != DraftStatus.SYNCED) {
                 EcoTextAction(text = "Descartar", onClick = onDiscard)
@@ -292,10 +310,11 @@ private fun PendingCard(
     }
 }
 
-private fun buildSummary(waiting: Int, withError: Int): String {
-    val waitingText = "$waiting esperando conexión"
-    return if (withError > 0) "$waitingText · $withError con error" else waitingText
-}
+private fun buildSummary(saved: Int, waiting: Int, withError: Int): String = buildList {
+    if (saved > 0) add("$saved en el celular")
+    if (waiting > 0) add("$waiting pendientes de envío")
+    if (withError > 0) add("$withError por revisar")
+}.joinToString(" · ").ifEmpty { "Reportes en este celular" }
 
 private fun localStatusLabel(status: DraftStatus): String = when (status) {
     DraftStatus.QUEUED -> "Pendiente de envío"
@@ -304,5 +323,5 @@ private fun localStatusLabel(status: DraftStatus): String = when (status) {
     DraftStatus.NEEDS_REVIEW -> "Revisar reporte"
     DraftStatus.PERMANENT_FAILURE -> "No se pudo enviar"
     DraftStatus.SYNCED -> "Sincronizado"
-    DraftStatus.DRAFT -> "Borrador"
+    DraftStatus.DRAFT, DraftStatus.LOCAL -> "Borrador"
 }

@@ -1,5 +1,7 @@
 package com.ecosoft.app.data.reports
 
+import com.ecosoft.app.core.network.dto.CorrectReportCategoryRequest
+
 import com.ecosoft.app.BuildConfig
 import com.ecosoft.app.core.network.DomainError
 import com.ecosoft.app.core.network.ReportApi
@@ -43,6 +45,7 @@ class ReportsQueryRepositoryImpl @Inject constructor(
     override suspend fun mapReports(
         bbox: String, priorities: Set<Priority>, pageSize: Int, filters: MapReportFilters,
     ): ReportQueryResult = withErrorMapping {
+        val status = filters.status?.toWire() ?: if (filters.includeResolved) null else "pendiente,en_atencion"
         val from = filters.days?.let { Instant.now().minus(it, ChronoUnit.DAYS).toString() }
         // The API caps pageSize at 100; the map wants up to 500 pins, so walk
         // up to five pages (only the first request happens in normal viewports).
@@ -54,7 +57,7 @@ class ReportsQueryRepositoryImpl @Inject constructor(
                 sort = "priority",
                 page = 1,
                 pageSize = MAP_PAGE_SIZE,
-                status = filters.status?.toWire(), from = from, zoneId = filters.zoneId,
+                status = status, from = from, zoneId = filters.zoneId,
             ),
         )
         val items = first.items.toMutableList()
@@ -68,7 +71,7 @@ class ReportsQueryRepositoryImpl @Inject constructor(
                     sort = "priority",
                     page = page,
                     pageSize = MAP_PAGE_SIZE,
-                    status = filters.status?.toWire(), from = from, zoneId = filters.zoneId,
+                    status = status, from = from, zoneId = filters.zoneId,
                 ),
             )
             if (next.items.isEmpty()) break
@@ -98,6 +101,15 @@ class ReportsQueryRepositoryImpl @Inject constructor(
         val response = api.reportDetail(reportId)
         if (response.code() == 404) throw DomainError.Api("REPORT_NOT_FOUND", "Este reporte ya no está disponible")
         requireBody(response).toReportDetail(::mediaUrl)
+    }
+
+    override suspend fun correctCategory(
+        reportId: String,
+        categoryId: Int,
+        expectedCategoryId: Int,
+    ): ReportDetail = withErrorMapping {
+        requireBody(api.correctCategory(reportId, CorrectReportCategoryRequest(categoryId, expectedCategoryId)))
+            .toReportDetail(::mediaUrl)
     }
 
     override fun mediaUrl(path: String?): String? {

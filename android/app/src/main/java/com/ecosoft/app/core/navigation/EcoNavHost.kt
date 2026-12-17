@@ -52,6 +52,7 @@ fun EcoNavHost() {
     val appViewModel: AppViewModel = hiltViewModel()
     val mapFocusHolder = rememberMapFocusHolder()
     val sessionState by appViewModel.sessionState.collectAsStateWithLifecycle()
+    val guest = sessionState is SessionState.Unauthenticated
     val deepLinkReport by appViewModel.deepLinkReport.collectAsStateWithLifecycle()
 
     fun roleGraph(role: UserRole): String = when (role) {
@@ -86,15 +87,18 @@ fun EcoNavHost() {
                         popUpTo(0) { inclusive = true }
                         launchSingleTop = true
                     }
-                    appViewModel.consumePendingReportId()?.let { reportId ->
-                        navController.navigate(Destinations.reportDetail(reportId)) {
-                            launchSingleTop = true
-                        }
+                    val reportId = appViewModel.consumePendingReportId()
+                    if (reportId != null) {
+                        navController.navigate(Destinations.reportDetail(reportId)) { launchSingleTop = true }
+                    } else if (state.user.role == UserRole.CITIZEN && appViewModel.hasUnownedReports()) {
+                        navController.navigate(Destinations.PENDING) { launchSingleTop = true }
                     }
                 }
             }
             SessionState.Unauthenticated -> {
-                if (currentRoute != null && currentRoute !in Destinations.AUTH_ROUTES) {
+                if (currentRoute != null && currentRoute !in Destinations.AUTH_ROUTES &&
+                    currentRoute !in Destinations.OFFLINE_ROUTES
+                ) {
                     navController.navigate(Destinations.WELCOME) {
                         popUpTo(0) { inclusive = true }
                         launchSingleTop = true
@@ -132,6 +136,8 @@ fun EcoNavHost() {
                 onOpenLogin = { navController.navigate(Destinations.LOGIN) { launchSingleTop = true } },
                 onOpenRegister = { navController.navigate(Destinations.REGISTER) { launchSingleTop = true } },
                 onOpenPrivacy = { navController.navigate(Destinations.PRIVACY) },
+                onOfflineReport = { navController.navigate(Destinations.CAMERA) { launchSingleTop = true } },
+                onSavedReports = { navController.navigate(Destinations.PENDING) { launchSingleTop = true } },
             )
         }
         composable(Destinations.LOGIN) {
@@ -306,6 +312,15 @@ fun EcoNavHost() {
 
         composable(Destinations.CONFIRM) { backStackEntry ->
             ConfirmReportScreen(
+                guest = guest,
+                onSavedLocal = {
+                    if (!navController.popBackStack(Destinations.PENDING, inclusive = false)) {
+                        navController.navigate(Destinations.PENDING) {
+                            popUpTo(Destinations.CAMERA) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                },
                 onBack = { navController.popBackStack() },
                 onRetake = { navController.popBackStack() },
                 onCreated = { report ->
@@ -344,6 +359,9 @@ fun EcoNavHost() {
         composable(
             route = Destinations.SUCCESS,
             arguments = listOf(
+                androidx.navigation.navArgument("reportId") {
+                    type = androidx.navigation.NavType.StringType
+                },
                 androidx.navigation.navArgument("priority") {
                     defaultValue = "media"
                     type = androidx.navigation.NavType.StringType
@@ -367,6 +385,7 @@ fun EcoNavHost() {
                 "baja" -> com.ecosoft.app.domain.model.Priority.LOW
                 else -> com.ecosoft.app.domain.model.Priority.MEDIUM
             }
+            val reportId = requireNotNull(backStackEntry.arguments?.getString("reportId"))
             SuccessScreen(
                 priority = priority,
                 score = backStackEntry.arguments?.getString("score")?.toDoubleOrNull() ?: 0.0,
@@ -379,6 +398,12 @@ fun EcoNavHost() {
                 queued = backStackEntry.arguments?.getBoolean("queued") ?: false,
                 onBackHome = { navController.popBackStack() },
                 onViewPending = { navController.navigate(Destinations.PENDING) { launchSingleTop = true } },
+                onViewReport = {
+                    navController.navigate(Destinations.reportDetail(reportId)) {
+                        popUpTo(Destinations.SUCCESS) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
             )
         }
 
@@ -410,6 +435,8 @@ fun EcoNavHost() {
 
         composable(Destinations.PENDING) {
             PendingScreen(
+                guest = guest,
+                onLogin = { navController.navigate(Destinations.LOGIN) { launchSingleTop = true } },
                 onBack = { navController.popBackStack() },
                 onReview = { draftId ->
                     navController.navigate(Destinations.confirm(draftId))

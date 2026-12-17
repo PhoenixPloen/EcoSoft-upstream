@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -37,6 +38,9 @@ import com.ecosoft.app.core.designsystem.theme.EcoSpacing
 import com.ecosoft.app.core.designsystem.theme.EcoType
 import com.ecosoft.app.ui.map.EcoMapView
 import com.ecosoft.app.ui.map.MapUiState
+import com.ecosoft.app.ui.map.ReportPlaceOverlay
+import com.ecosoft.app.ui.map.rememberReportPlace
+import com.ecosoft.app.domain.model.GeoPoint
 import org.osmdroid.views.MapView
 
 @Composable
@@ -45,6 +49,9 @@ internal fun ReportLocationPicker(
     longitude: Double?,
     onDismiss: () -> Unit,
     onConfirm: (Double, Double) -> Unit,
+    markingStart: Boolean = false,
+    startOfExtent: GeoPoint? = null,
+    error: String? = null,
 ) {
     val initialViewport = remember {
         if (latitude != null && longitude != null) {
@@ -58,6 +65,9 @@ internal fun ReportLocationPicker(
     var zoom by rememberSaveable { mutableStateOf(initialViewport.zoom) }
     var mapView by remember { mutableStateOf<MapView?>(null) }
     val restoredViewport = remember { MapUiState.viewportAround(centerLat, centerLng, zoom) }
+    val endOfExtent = startOfExtent != null
+    val place = rememberReportPlace(GeoPoint(centerLat, centerLng, null, 0), settleMs = 450)
+    val ink = MaterialTheme.colorScheme.primary.toArgb()
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -73,9 +83,20 @@ internal fun ReportLocationPicker(
                         Icon(EcoIcons.Close, contentDescription = "Cancelar selección")
                     }
                     Column(modifier = Modifier.padding(start = EcoSpacing.sm, end = EcoSpacing.md)) {
-                        Text("Marca el lugar del reporte", style = EcoType.titleMd)
                         Text(
-                            "Mueve el mapa hasta que la punta del pin quede sobre el lugar.",
+                            when {
+                                endOfExtent -> "Marca el fin del tramo"
+                                markingStart -> "Marca el inicio del tramo"
+                                else -> "Marca el lugar del reporte"
+                            },
+                            style = EcoType.titleMd,
+                        )
+                        Text(
+                            when {
+                                endOfExtent -> "Mueve el pin al fin de la acumulación. La letra A indica el inicio."
+                                markingStart -> "Mueve el mapa hasta que el pin esté donde empieza la acumulación."
+                                else -> "Mueve el mapa hasta ubicar el punto donde están los residuos."
+                            },
                             style = EcoType.bodySm,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -85,7 +106,15 @@ internal fun ReportLocationPicker(
                     EcoMapView(
                         initialViewport = restoredViewport,
                         modifier = Modifier.fillMaxSize(),
-                        onMapReady = { mapView = it },
+                        onMapReady = { map ->
+                            mapView = map
+                            startOfExtent?.let { start ->
+                                map.overlays.add(ReportPlaceOverlay(
+                                    start, null, ink, map.resources.displayMetrics.density,
+                                    selectedEnd = { map.mapCenter },
+                                ))
+                            }
+                        },
                         onViewportChanged = { viewport ->
                             mapView?.mapCenter?.let { center ->
                                 centerLat = center.latitude
@@ -139,8 +168,29 @@ internal fun ReportLocationPicker(
                     modifier = Modifier.padding(EcoSpacing.page),
                     verticalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
                 ) {
+                    Text(
+                        text = when {
+                            endOfExtent -> "B · Fin del tramo"
+                            markingStart -> "A · Inicio del tramo"
+                            else -> "Dirección del pin"
+                        },
+                        style = EcoType.labelLg,
+                    )
+                    Text(
+                        text = place.address ?: if (place.loading) "Buscando la dirección…"
+                            else "Sin dirección disponible. Verifica el lugar con el pin.",
+                        style = EcoType.bodyMd,
+                    )
+                    place.municipality?.let {
+                        Text(it, style = EcoType.bodySm, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = EcoType.bodySm) }
                     EcoPrimaryButton(
-                        text = "Confirmar este punto",
+                        text = when {
+                            endOfExtent -> "Confirmar fin del tramo"
+                            markingStart -> "Confirmar inicio del tramo"
+                            else -> "Confirmar este punto"
+                        },
                         onClick = {
                             mapView?.mapCenter?.let { center ->
                                 onConfirm(center.latitude, center.longitude)

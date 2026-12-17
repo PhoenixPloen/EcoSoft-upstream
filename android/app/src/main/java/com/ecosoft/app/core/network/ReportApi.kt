@@ -1,6 +1,7 @@
 package com.ecosoft.app.core.network
 
 import com.ecosoft.app.core.network.dto.CreateReportRequest
+import com.ecosoft.app.core.network.dto.CorrectReportCategoryRequest
 import com.ecosoft.app.core.network.dto.PageDto
 import com.ecosoft.app.core.network.dto.ReportDetailDto
 import com.ecosoft.app.core.network.dto.ReportDto
@@ -11,17 +12,25 @@ import com.ecosoft.app.core.network.dto.UploadResponse
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.Tag
 
 /** Report upload and creation endpoints (D3 contract frozen in the plan). */
 interface ReportApi {
     @POST("uploads")
-    suspend fun requestUpload(@Body body: UploadRequest): Response<UploadResponse>
+    suspend fun requestUpload(
+        @Body body: UploadRequest,
+        @Tag owner: ExpectedReportOwner? = null,
+    ): Response<UploadResponse>
 
     @POST("reports")
-    suspend fun createReport(@Body body: CreateReportRequest): Response<ReportDto>
+    suspend fun createReport(
+        @Body body: CreateReportRequest,
+        @Tag owner: ExpectedReportOwner? = null,
+    ): Response<ReportDto>
 
     @GET("reports")
     suspend fun listReports(
@@ -47,6 +56,12 @@ interface ReportApi {
 
     @GET("reports/{id}")
     suspend fun reportDetail(@Path("id") id: String): Response<ReportDetailDto>
+
+    @PATCH("reports/{id}/category")
+    suspend fun correctCategory(
+        @Path("id") id: String,
+        @Body body: CorrectReportCategoryRequest,
+    ): Response<ReportDetailDto>
 
     @GET("reports/{id}/history")
     suspend fun reportHistory(@Path("id") id: String): Response<List<StatusEventDto>>

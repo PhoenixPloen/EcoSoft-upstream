@@ -57,6 +57,7 @@ import com.ecosoft.app.ui.common.EcoAsyncImage
 import com.ecosoft.app.ui.common.EcoShell
 import com.ecosoft.app.ui.common.MunicipalDestinations
 import com.ecosoft.app.ui.home.formatRelative
+import com.ecosoft.app.ui.map.priorityColor
 import kotlin.math.roundToInt
 
 /** Municipal prioritized inbox (D7-T2). */
@@ -100,15 +101,29 @@ fun MunicipalInboxScreen(
             EcoCard(
                 modifier = Modifier.padding(horizontal = EcoSpacing.page, vertical = EcoSpacing.xs).fillMaxWidth(),
             ) {
-                Text("Bandeja de reportes", style = EcoType.headlineMd)
                 val total = if (state.total == 1) "1 reporte" else "${state.total} reportes"
                 Text(
-                    if (state.loading) "Actualizando bandeja…" else "$total · Mayor puntaje primero",
+                    text = if (state.loading) "Actualizando reportes…" else total,
+                    style = EcoType.headlineLg,
+                )
+                val recent = state.filters.fromEpochMs == null && state.filters.toEpochMs == null
+                Text(
+                    text = if (recent) "Últimos 90 días · Mayor prioridad primero" else "Mayor prioridad primero",
                     style = EcoType.bodySm,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (state.filters.fromEpochMs == null && state.filters.toEpochMs == null) {
-                    Text("Últimos 90 días", style = EcoType.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                state.zones.firstOrNull { it.isSanMarcosPilot }?.let { zone ->
+                    val pilotSelected = state.filters.zoneId == zone.id
+                    Text(
+                        text = "Municipalidad Metropolitana de Lima · Piloto Cercado",
+                        style = EcoType.labelLg,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FilterPill(
+                        label = if (pilotSelected) "Entorno de San Marcos seleccionado" else "Filtrar por entorno de San Marcos",
+                        selected = pilotSelected,
+                        onClick = { viewModel.applyFilters(state.filters.copy(zoneId = if (pilotSelected) null else zone.id)) },
+                    )
                 }
             }
             Row(
@@ -136,11 +151,7 @@ fun MunicipalInboxScreen(
                     viewModel.applyFilters(state.filters.copy(priorities = emptySet()))
                 })
                 Priority.entries.forEach { priority ->
-                    val color = when (priority) {
-                        Priority.HIGH -> EcoTheme.colors.priorityHigh
-                        Priority.MEDIUM -> EcoTheme.colors.priorityMedium
-                        Priority.LOW -> EcoTheme.colors.priorityLow
-                    }
+                    val color = priorityColor(priority)
                     FilterPill(priority.label, priority in state.filters.priorities, {
                         viewModel.togglePriority(priority)
                     }, indicatorColor = color)

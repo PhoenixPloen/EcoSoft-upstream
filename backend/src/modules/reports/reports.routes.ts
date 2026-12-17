@@ -11,6 +11,7 @@ import type { MediaService, UploadsService } from './media.service.js';
 import { assertCapturedAt, type ReportsService } from './reports.service.js';
 import {
   ChangeStatusRequestSchema,
+  CorrectCategoryRequestSchema,
   CreateReportRequestSchema,
   CreateZoneRequestSchema,
   UpdateZoneRequestSchema,
@@ -217,6 +218,7 @@ export function createReportsRouter(deps: ReportsRouterDeps): Router {
       imageKey: body.imageKey,
       latitude: body.latitude,
       longitude: body.longitude,
+      ...(body.extentEnd === undefined ? {} : { extentEnd: body.extentEnd }),
       ...(body.accuracyM === undefined ? {} : { accuracyM: body.accuracyM }),
       capturedAt: body.capturedAt,
       severity: body.severity,
@@ -359,6 +361,17 @@ export function createReportsRouter(deps: ReportsRouterDeps): Router {
       return;
     }
     res.status(200).json(detail);
+  });
+
+  router.patch('/reports/:id/category', ...citizen, async (req, res) => {
+    const id = idParam(req);
+    const body = parseRequest(CorrectCategoryRequestSchema, req.body);
+    const viewer = viewerOf(req);
+    const outcome = await deps.reports.correctCategory(id, viewer.userId, body);
+    res.status(200).json({
+      ...serializeReportDetail(outcome.report, viewer, deps.config.priority),
+      statusHistory: outcome.history.map(serializeHistoryEntry),
+    });
   });
 
   router.patch('/reports/:id/status', ...municipal, async (req, res) => {

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ecosoft.app.core.session.SessionManager
 import com.ecosoft.app.data.media.CaptureError
 import com.ecosoft.app.data.media.ImageProcessor
 import com.ecosoft.app.domain.model.DraftStatus
@@ -35,6 +36,7 @@ class CameraViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val imageProcessor: ImageProcessor,
     private val drafts: DraftRepository,
+    private val sessions: SessionManager,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<CameraUiState>(CameraUiState.Idle)
@@ -43,6 +45,7 @@ class CameraViewModel @Inject constructor(
     fun onPhotoCaptured(tempPath: String) {
         if (_state.value is CameraUiState.Processing) return
         _state.value = CameraUiState.Processing
+        val owner = sessions.currentUser.value?.id
         viewModelScope.launch {
             val clientUuid = UUID.randomUUID().toString()
             try {
@@ -65,6 +68,7 @@ class CameraViewModel @Inject constructor(
                     aiLabels = emptyList(),
                     aiSuggested = false,
                     status = DraftStatus.DRAFT,
+                    userId = owner,
                 )
                 drafts.save(draft)
                 _state.value = CameraUiState.DraftReady(clientUuid)

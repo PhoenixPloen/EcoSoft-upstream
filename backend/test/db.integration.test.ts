@@ -65,6 +65,12 @@ describeDb('database migrations and seed (integration)', () => {
       '011_clarify_electronics_guidance.sql',
       '012_report_media.sql',
       '013_recycling_points.sql',
+      '014_exposure_geometries.sql',
+      '015_recompute_health_priorities.sql',
+      '016_san_marcos_pilot_zones.sql',
+      '017_report_category_history.sql',
+      '018_lima_oeste_zones.sql',
+      '019_published_recycling_points.sql',
     ]);
     for (const row of migrations.rows) {
       expect(row.checksum).toMatch(/^[0-9a-f]{64}$/);
@@ -92,18 +98,18 @@ describeDb('database migrations and seed (integration)', () => {
     );
     const users = await query<{ count: number }>('SELECT count(*)::int AS count FROM users');
     const zones = await query<{ count: number }>(
-      'SELECT count(*)::int AS count FROM sensitive_zones',
+      "SELECT count(*)::int AS count FROM sensitive_zones WHERE source_ref LIKE 'osm:%'",
     );
     const recyclingPoints = await query<{ count: number }>(
-      'SELECT count(*)::int AS count FROM recycling_points',
+      'SELECT count(*)::int AS count FROM recycling_points WHERE source_url IS NOT NULL',
     );
     const reports = await query<{ count: number }>('SELECT count(*)::int AS count FROM reports');
 
     expect(streams.rows[0]?.count).toBe(5);
     expect(categories.rows[0]?.count).toBe(12);
     expect(users.rows[0]?.count).toBe(2);
-    expect(zones.rows[0]?.count).toBe(3);
-    expect(recyclingPoints.rows[0]?.count).toBe(3);
+    expect(zones.rows[0]?.count).toBeGreaterThan(300);
+    expect(recyclingPoints.rows[0]?.count).toBe(4);
     expect(reports.rows[0]?.count).toBe(12);
 
     const catalog = await query<{
@@ -386,15 +392,15 @@ describeDb('D3 reports, media, priority and zones (integration)', () => {
     reportId = response.body.id as string;
     expect(response.body.category.stream).toMatchObject({ code: 'peligroso' });
     expect(response.body.priority).toMatchObject({
-      score: 40,
+      score: 65,
       level: 'media',
       appliedFloor: false,
     });
     expect(response.body.priority.breakdown).toMatchObject({
-      configVersion: 3,
-      type: { categorySlug: 'peligrosos', stream: 'peligroso', value: 100, weight: 0 },
-      severity: { value: 3, score: 100, weight: 0.4 },
-      frequency: { activeReports: 1, score: 0, weight: 0.3 },
+      configVersion: 4,
+      type: { categorySlug: 'peligrosos', stream: 'peligroso', value: 100, weight: 0.6 },
+      severity: { value: 3, score: 100, weight: 0.05 },
+      frequency: { activeReports: 1, score: 0, weight: 0.15 },
     });
 
     const sanitized = await storage.getBuffer(uploadedKey);
@@ -423,7 +429,7 @@ describeDb('D3 reports, media, priority and zones (integration)', () => {
     expect(row.rows[0]?.image_width).toBe(metaAfter.width);
     expect(row.rows[0]?.image_height).toBe(metaAfter.height);
     expect(row.rows[0]?.image_bytes).toBe(sanitized.byteLength);
-    expect(row.rows[0]?.priority_breakdown.configVersion).toBe(3);
+    expect(row.rows[0]?.priority_breakdown.configVersion).toBe(4);
 
     const history = await query<{ from_status: string | null; to_status: string }>(
       'SELECT from_status, to_status FROM report_status_history WHERE report_id = $1',
@@ -507,7 +513,91 @@ describeDb('D3 reports, media, priority and zones (integration)', () => {
     expect(huge.body.code).toBe('UPLOAD_TOO_LARGE');
   }, 90_000);
 
-  it('clusters 40 m reports together, 100 m apart separately, and frequency falls after resolving', async () => {
+  it('corrects only the owner’s pending report and records the recomputed priority once', async () => {
+    const key = await putImage(citizenId, await makeJpeg(400, 300));
+    const before = await request(app)
+      .post('/v1/reports')
+      .set('Authorization', `Bearer ${citizenToken}`)
+      .send(
+        body({ categoryId: 12, imageKey: key, latitude: -12.056, longitude: -77.085, severity: 1 }),
+      )
+      .expect(201);
+    const id = before.body.id as string;
+    const endpoint = `/v1/reports/${id}/category`;
+    const input = { categoryId: 1, expectedCategoryId: 12 };
+    await request(app)
+      .patch(endpoint)
+      .set('Authorization', `Bearer ${otherCitizenToken}`)
+      .send(input)
+      .expect(403);
+    await request(app)
+      .patch(endpoint)
+      .set('Authorization', `Bearer ${municipalToken}`)
+      .send(input)
+      .expect(403);
+    const corrected = await request(app)
+      .patch(endpoint)
+      .set('Authorization', `Bearer ${citizenToken}`)
+      .send(input)
+      .expect(200);
+    expect(corrected.body).toMatchObject({
+      category: { id: 1 },
+      status: 'pendiente',
+      canEditCategory: true,
+      aiSuggested: false,
+      priority: { level: 'alta', score: 78 },
+    });
+    expect(corrected.body.statusHistory).toHaveLength(2);
+    const history = await request(app)
+      .get(`/v1/reports/${id}/history`)
+      .set('Authorization', `Bearer ${municipalToken}`)
+      .expect(200);
+    expect(history.body[1].categoryChange).toMatchObject({
+      previousCategory: { id: 12 },
+      newCategory: { id: 1 },
+      newPriorityScore: 78,
+    });
+    const retry = await request(app)
+      .patch(endpoint)
+      .set('Authorization', `Bearer ${citizenToken}`)
+      .send(input)
+      .expect(200);
+    expect(retry.body.statusHistory).toHaveLength(2);
+    await request(app)
+      .patch(endpoint)
+      .set('Authorization', `Bearer ${citizenToken}`)
+      .send({ categoryId: 8, expectedCategoryId: 12 })
+      .expect(409);
+    await request(app)
+      .patch(`/v1/reports/${id}/status`)
+      .set('Authorization', `Bearer ${municipalToken}`)
+      .send({ status: 'en_atencion' })
+      .expect(200);
+    await request(app)
+      .patch(endpoint)
+      .set('Authorization', `Bearer ${citizenToken}`)
+      .send({ categoryId: 12, expectedCategoryId: 1 })
+      .expect(409);
+  });
+
+  it('lists published recycling stations near San Marcos for a guest', async () => {
+    const result = await request(app)
+      .get('/v1/recycling-points/published?bbox=-77.106,-12.077,-77.066,-12.040')
+      .expect(200);
+    expect(result.body).toHaveLength(4);
+    expect(result.body).toContainEqual(
+      expect.objectContaining({
+        name: expect.stringContaining('Promart'),
+        acceptedCategoryIds: expect.arrayContaining([8, 12]),
+        sourceUrl: expect.stringContaining('reciclaconsciente.pe'),
+      }),
+    );
+    expect(result.body).not.toContainEqual(
+      expect.objectContaining({ createdBy: expect.anything() }),
+    );
+  });
+
+  it('clusters nearby reports and keeps resolved reports in historical recurrence', async () => {
     const at = { latitude: 4.6, longitude: -74.2 };
     const image = await putImage(citizenId, await makeJpeg(600, 400));
     const created: { id: string; score: number }[] = [];
@@ -530,7 +620,7 @@ describeDb('D3 reports, media, priority and zones (integration)', () => {
         score: response.body.priority.score as number,
       });
     }
-    expect(created[2]?.score).toBeCloseTo(52, 2);
+    expect(created[2]?.score).toBeCloseTo(71, 2);
 
     const clusters = await query<{ id: string; cluster_id: string }>(
       `SELECT id, cluster_id FROM reports WHERE id = ANY($1::uuid[])`,
@@ -569,19 +659,19 @@ describeDb('D3 reports, media, priority and zones (integration)', () => {
       .expect(200);
     expect(stillActive.body.priority.breakdown.frequency.activeReports).toBe(3);
 
-    // en_atencion → resuelto removes it and peers are recomputed synchronously.
+    // A resolved report still records a recent accumulation at that location.
     await request(app)
       .patch(`/v1/reports/${created[0]?.id}/status`)
       .set('Authorization', `Bearer ${municipalToken}`)
       .send({ status: 'resuelto', expectedStatus: 'en_atencion', note: 'Resuelto.' })
       .expect(200);
 
-    const lowered = await request(app)
+    const afterResolution = await request(app)
       .get(`/v1/reports/${created[2]?.id}`)
       .set('Authorization', `Bearer ${municipalToken}`)
       .expect(200);
-    expect(lowered.body.priority.breakdown.frequency.activeReports).toBe(2);
-    expect(lowered.body.priority.score).toBeCloseTo(46, 2);
+    expect(afterResolution.body.priority.breakdown.frequency.activeReports).toBe(3);
+    expect(afterResolution.body.priority.score).toBeCloseTo(71, 2);
   }, 90_000);
 
   it('raises priority with a zone at 100 m after the worker tick, ignores 600 m and lowers on delete', async () => {
@@ -601,7 +691,7 @@ describeDb('D3 reports, media, priority and zones (integration)', () => {
         }),
       )
       .expect(201);
-    expect(created.body.priority.score).toBe(0);
+    expect(created.body.priority.score).toBe(12);
 
     const zone = await request(app)
       .post('/v1/zones')
@@ -621,8 +711,8 @@ describeDb('D3 reports, media, priority and zones (integration)', () => {
       .set('Authorization', `Bearer ${municipalToken}`)
       .expect(200);
     const raisedScore = raised.body.priority.score as number;
-    expect(raisedScore).toBeGreaterThan(19);
-    expect(raisedScore).toBeLessThan(21);
+    expect(raisedScore).toBeGreaterThan(24);
+    expect(raisedScore).toBeLessThan(27);
     expect(raised.body.priority.breakdown.proximity).toMatchObject({
       zoneName: 'Colegio Cercano',
       zoneType: 'colegio',
@@ -658,7 +748,7 @@ describeDb('D3 reports, media, priority and zones (integration)', () => {
       .get(`/v1/reports/${created.body.id}`)
       .set('Authorization', `Bearer ${municipalToken}`)
       .expect(200);
-    expect(dropped.body.priority.score).toBe(0);
+    expect(dropped.body.priority.score).toBe(12);
 
     const jobs = await query<{ status: string; affected_count: number }>(
       `SELECT status, affected_count FROM priority_jobs ORDER BY id DESC LIMIT 3`,
@@ -769,7 +859,7 @@ describeDb('D3 reports, media, priority and zones (integration)', () => {
       )
       .expect(201);
     expect(created.body.priority.breakdown.type.value).toBe(20);
-    expect(created.body.priority.score).toBe(0);
+    expect(created.body.priority.score).toBe(12);
 
     await query(`UPDATE categories SET type_weight = 100 WHERE slug = 'papel'`);
     const summary = await recomputeActiveReports({ categorySlug: 'papel' });
@@ -780,8 +870,8 @@ describeDb('D3 reports, media, priority and zones (integration)', () => {
       .set('Authorization', `Bearer ${municipalToken}`)
       .expect(200);
     expect(updated.body.priority.breakdown.type.value).toBe(100);
-    expect(updated.body.priority.breakdown.configVersion).toBe(3);
-    expect(updated.body.priority.score).toBe(0);
+    expect(updated.body.priority.breakdown.configVersion).toBe(4);
+    expect(updated.body.priority.score).toBe(60);
 
     await query(`UPDATE categories SET type_weight = 20 WHERE slug = 'papel'`);
     await recomputeActiveReports({ categorySlug: 'papel' });

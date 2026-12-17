@@ -3,12 +3,19 @@ package com.ecosoft.app.domain.model
 /** Persisted state of a report in progress (D4-T5, extended by D6). */
 enum class DraftStatus {
     DRAFT,
+    LOCAL,
     QUEUED,
     SYNCING,
     SYNCED,
     RETRYABLE,
     NEEDS_REVIEW,
     PERMANENT_FAILURE,
+}
+
+enum class ReportArea {
+    POINT,
+    SEGMENT_NEEDS_START,
+    SEGMENT,
 }
 
 data class ReportDraft(
@@ -36,6 +43,8 @@ data class ReportDraft(
     val nextAttemptAtEpochMs: Long? = null,
     /** Owning account, so queues never mix between users (D6). */
     val userId: String? = null,
+    val extentEnd: GeoPoint? = null,
+    val area: ReportArea = if (extentEnd == null) ReportArea.POINT else ReportArea.SEGMENT,
 )
 
 /** Minimal response of `POST /v1/reports` needed by the success screen. */

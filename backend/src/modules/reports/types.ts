@@ -49,6 +49,11 @@ export interface ClusterSummary {
   readonly lastSeenAt: Date;
 }
 
+export interface Coordinates {
+  readonly latitude: number;
+  readonly longitude: number;
+}
+
 export interface ReportRecord {
   readonly id: string;
   readonly userId: string;
@@ -62,6 +67,7 @@ export interface ReportRecord {
   readonly latitude: number;
   readonly longitude: number;
   readonly accuracyM: number | null;
+  readonly extentEnd?: Coordinates;
   readonly capturedAt: Date;
   readonly severity: number;
   readonly notes: string | null;
@@ -78,6 +84,13 @@ export interface ReportRecord {
   readonly resolvedAt: Date | null;
 }
 
+export interface CategoryChange {
+  readonly previousCategory: { readonly id: number; readonly name: string };
+  readonly newCategory: { readonly id: number; readonly name: string };
+  readonly previousPriorityScore: number;
+  readonly newPriorityScore: number;
+}
+
 export interface HistoryRecord {
   readonly id: string;
   readonly reportId: string;
@@ -85,6 +98,7 @@ export interface HistoryRecord {
   readonly toStatus: ReportStatus;
   readonly changedBy: string;
   readonly note: string | null;
+  readonly categoryChange?: CategoryChange;
   readonly createdAt: Date;
 }
 
@@ -107,7 +121,14 @@ export interface PriorityEvaluation {
   readonly activeReports: number;
 }
 
+export interface ZoneFootprint {
+  readonly type: 'MultiPolygon';
+  readonly coordinates: number[][][][];
+}
+
 export interface ZoneRecord {
+  readonly footprint?: ZoneFootprint;
+  readonly sourceRef?: string;
   readonly id: string;
   readonly name: string;
   readonly type: ZoneType;
@@ -116,7 +137,7 @@ export interface ZoneRecord {
   readonly radiusM: number;
   readonly weight: number;
   readonly isActive: boolean;
-  readonly createdBy: string;
+  readonly createdBy: string | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }

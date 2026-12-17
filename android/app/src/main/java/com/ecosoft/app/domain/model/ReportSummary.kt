@@ -23,6 +23,7 @@ data class ReportSummary(
     val distanceToNearestZoneM: Double?,
     val nearestZone: NearestZone? = null,
     val breakdown: PriorityBreakdown? = null,
+    val extentEnd: GeoPoint? = null,
 )
 
 /** Full detail (RF-08/RF-09). No citizen identity is ever present. */
@@ -46,6 +47,8 @@ data class ReportDetail(
     val timeline: List<StatusEvent>,
     val nearestZone: NearestZone? = null,
     val breakdown: PriorityBreakdown? = null,
+    val extentEnd: GeoPoint? = null,
+    val canEditCategory: Boolean = false,
 )
 
 data class StatusEvent(
@@ -54,6 +57,14 @@ data class StatusEvent(
     val note: String?,
     val createdAtEpochMs: Long,
     val changedBy: String? = null,
+    val categoryChange: CategoryChange? = null,
+)
+
+data class CategoryChange(
+    val previousName: String,
+    val newName: String,
+    val previousPriorityScore: Double,
+    val newPriorityScore: Double,
 )
 
 data class ReportPage(

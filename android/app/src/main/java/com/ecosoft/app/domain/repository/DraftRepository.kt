@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.Flow
 
 /** Statuses that belong to the offline queue (D6). */
 val QUEUE_STATUSES = listOf(
+    DraftStatus.DRAFT.name,
+    DraftStatus.LOCAL.name,
     DraftStatus.QUEUED.name,
     DraftStatus.SYNCING.name,
     DraftStatus.RETRYABLE.name,
@@ -42,6 +44,8 @@ interface DraftRepository {
     suspend fun syncedOlderThan(before: Long): List<ReportDraft>
 
     suspend fun resetForRetry(clientUuid: String)
+
+    suspend fun resumeAfterLogin(userId: String) = Unit
 
     suspend fun delete(clientUuid: String)
 

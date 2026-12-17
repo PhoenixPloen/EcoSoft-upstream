@@ -81,6 +81,11 @@ export const AiLabelSchema = registry.register(
   }),
 );
 
+const CoordinatesSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+});
+
 export const CreateReportRequestSchema = registry.register(
   'CreateReportRequest',
   z
@@ -91,6 +96,7 @@ export const CreateReportRequestSchema = registry.register(
       latitude: z.number().min(-90).max(90).openapi({ example: 4.71104 }),
       longitude: z.number().min(-180).max(180).openapi({ example: -74.07209 }),
       accuracyM: z.number().min(0).max(100_000).optional(),
+      extentEnd: CoordinatesSchema.optional(),
       capturedAt: z.string().datetime({ offset: true }),
       severity: z.number().int().min(1).max(3),
       notes: z.string().max(280).optional(),
@@ -108,6 +114,7 @@ const LocationSchema = z.object({
   latitude: z.number(),
   longitude: z.number(),
   accuracyM: z.number().nullable(),
+  extentEnd: CoordinatesSchema.optional(),
 });
 
 const PrioritySchema = z.object({
@@ -193,6 +200,14 @@ export const HistoryEntrySchema = registry.register(
     toStatus: z.enum(['pendiente', 'en_atencion', 'resuelto']),
     changedBy: z.uuid(),
     note: z.string().nullable(),
+    categoryChange: z
+      .object({
+        previousCategory: z.object({ id: z.number().int(), name: z.string() }),
+        newCategory: z.object({ id: z.number().int(), name: z.string() }),
+        previousPriorityScore: z.number(),
+        newPriorityScore: z.number(),
+      })
+      .optional(),
     createdAt: z.string().datetime({ offset: true }),
   }),
 );
@@ -205,6 +220,7 @@ export const ReportDetailSchema = registry.register(
     severity: z.number().int().min(1).max(3),
     aiLabels: z.array(AiLabelSchema),
     aiSuggested: z.boolean(),
+    canEditCategory: z.boolean(),
     notes: z.string().optional().openapi({
       description: 'Present only for the owner or a municipal entity.',
     }),
@@ -258,6 +274,11 @@ export const PrioritizedInboxSchema = registry.register(
   }),
 );
 
+export const CorrectCategoryRequestSchema = registry.register(
+  'CorrectReportCategoryRequest',
+  z.object({ categoryId: z.int().positive(), expectedCategoryId: z.int().positive() }).strict(),
+);
+
 export const ChangeStatusRequestSchema = registry.register(
   'ChangeStatusRequest',
   z.object({
@@ -276,6 +297,13 @@ export const ZoneSchema = registry.register(
     name: z.string(),
     type: ZoneTypeSchema,
     center: z.object({ latitude: z.number(), longitude: z.number() }),
+    footprint: z
+      .object({
+        type: z.literal('MultiPolygon'),
+        coordinates: z.array(z.array(z.array(z.array(z.number())))),
+      })
+      .optional(),
+    sourceRef: z.string().optional(),
     radiusM: z.number().int().min(20).max(500),
     weight: z.number().min(0).max(1),
     isActive: z.boolean(),
@@ -547,17 +575,40 @@ registry.registerPath({
   method: 'get',
   path: '/v1/reports/{id}/history',
   tags: ['reports'],
-  summary: 'Report status timeline (owner or municipal)',
+  summary: 'Report status and category history (owner or municipal)',
   security: [{ bearerAuth: [] }],
   request: { params: z.object({ id: z.uuid() }) },
   responses: {
     200: {
-      description: 'Status history ordered oldest first.',
+      description: 'Report events ordered oldest first.',
       content: { 'application/json': { schema: z.array(HistoryEntrySchema) } },
     },
     401: unauthorized,
     403: forbidden,
     404: problem('Report not found (`NOT_FOUND`).'),
+    500: problem500,
+  },
+});
+
+registry.registerPath({
+  method: 'patch',
+  path: '/v1/reports/{id}/category',
+  tags: ['reports'],
+  summary: 'Correct a pending report category (citizen owner)',
+  description:
+    'Atomically recalculates priority and records the previous and new categories in history.',
+  security: [{ bearerAuth: [] }],
+  request: { params: z.object({ id: z.uuid() }), body: jsonBody(CorrectCategoryRequestSchema) },
+  responses: {
+    200: {
+      description: 'Updated report with history.',
+      content: { 'application/json': { schema: ReportDetailSchema } },
+    },
+    401: unauthorized,
+    403: forbidden,
+    404: problem('Report or category not found.'),
+    409: problem('Report is no longer pending or expected category is stale.'),
+    422: problem('Invalid or inactive category.'),
     500: problem500,
   },
 });
