@@ -1,6 +1,8 @@
 package com.ecosoft.app.data.reports
 
 import com.ecosoft.app.core.network.DomainError
+import com.ecosoft.app.core.network.ExpectedReportOwner
+import com.ecosoft.app.core.network.ReportAccountChanged
 import com.ecosoft.app.core.network.ReportApi
 import com.ecosoft.app.core.network.dto.AiLabelDto
 import com.ecosoft.app.core.network.dto.CreateReportRequest
@@ -47,9 +49,11 @@ class ReportRepositoryImpl @Inject constructor(
             return@withContext SubmitOutcome.NeedsReview("La foto del borrador ya no está disponible")
         }
 
+        val owner = draft.userId?.let(::ExpectedReportOwner)
         try {
             val uploadResponse = api.requestUpload(
                 UploadRequest(contentType = "image/jpeg", sizeBytes = file.length()),
+                owner,
             )
             if (!uploadResponse.isSuccessful) {
                 return@withContext mapApiError(uploadResponse)
@@ -97,11 +101,14 @@ class ReportRepositoryImpl @Inject constructor(
                     aiLabels = draft.aiLabels.map { AiLabelDto(it.text, it.confidence) },
                     aiSuggested = draft.aiSuggested,
                 ),
+                owner,
             )
             if (!response.isSuccessful) return@withContext mapApiError(response)
             val body = response.body()
                 ?: return@withContext SubmitOutcome.Queued("Respuesta vacía del servidor")
             SubmitOutcome.Created(body.toCreated())
+        } catch (_: ReportAccountChanged) {
+            SubmitOutcome.AuthRequired("Inicia sesión con la cuenta que guardó el reporte.")
         } catch (error: DomainError) {
             mapDomainError(error)
         } catch (cancelled: CancellationException) {

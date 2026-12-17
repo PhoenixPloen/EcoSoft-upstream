@@ -2,6 +2,9 @@ package com.ecosoft.app.ui.pending
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ecosoft.app.core.session.SessionManager
+import com.ecosoft.app.domain.model.UserRole
+import kotlinx.coroutines.flow.combine
 import com.ecosoft.app.data.sync.ConnectivityObserver
 import com.ecosoft.app.data.sync.ReportSyncScheduler
 import com.ecosoft.app.data.sync.StorageMaintenance
@@ -32,6 +35,7 @@ data class PendingUiState(
     val online: Boolean = true,
     val loading: Boolean = true,
     val waiting: Int = 0,
+    val saved: Int = 0,
     val withError: Int = 0,
     val storageBytes: Long = 0,
     val storageWarning: Boolean = false,
@@ -45,6 +49,7 @@ class PendingViewModel @Inject constructor(
     private val connectivity: ConnectivityObserver,
     private val scheduler: ReportSyncScheduler,
     private val storage: StorageMaintenance,
+    private val sessions: SessionManager,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(PendingUiState())
@@ -59,7 +64,11 @@ class PendingViewModel @Inject constructor(
                 ?.associateBy { it.slug }
                 .orEmpty()
             refreshStorage()
-            drafts.observeQueue().collect { queue -> apply(queue) }
+            combine(drafts.observeQueue(), sessions.currentUser) { queue, user ->
+                queue.filter { draft ->
+                    draft.userId == null || (user?.role == UserRole.CITIZEN && draft.userId == user.id)
+                }
+            }.collect { queue -> apply(queue) }
         }
         viewModelScope.launch {
             connectivity.isOnline.collect { online -> _state.update { it.copy(online = online) } }
@@ -87,6 +96,7 @@ class PendingViewModel @Inject constructor(
                         it.draft.status == DraftStatus.RETRYABLE ||
                         it.draft.status == DraftStatus.SYNCING
                 },
+                saved = items.count { it.draft.status in setOf(DraftStatus.LOCAL, DraftStatus.DRAFT) },
                 withError = items.count {
                     it.draft.status == DraftStatus.NEEDS_REVIEW ||
                         it.draft.status == DraftStatus.PERMANENT_FAILURE
@@ -105,7 +115,7 @@ class PendingViewModel @Inject constructor(
     fun retryAll() {
         viewModelScope.launch {
             _state.value.items
-                .filter { it.draft.status == DraftStatus.RETRYABLE || it.draft.status == DraftStatus.NEEDS_REVIEW }
+                .filter { it.draft.userId != null && it.draft.status == DraftStatus.RETRYABLE }
                 .forEach { drafts.resetForRetry(it.draft.clientUuid) }
             scheduler.forceRun()
         }

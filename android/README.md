@@ -54,6 +54,12 @@ OpenStreetMap y **no requiere API key** (ver ADR-14).
 `network_security_config`: release solo HTTPS; debug permite cleartext únicamente
 para `10.0.2.2`, `localhost` y `127.0.0.1`.
 
+## Reportar sin conexión
+
+Desde la bienvenida, abre **Reportar sin conexión** para tomar una foto y guardar el reporte. El catálogo básico viene con el APK. Puedes usar el GPS, indicar un punto o completar la ubicación después. Los mapas de calles dependen de las teselas disponibles en el dispositivo.
+
+Los reportes sin cuenta quedan en **Reportes guardados**. Cuando tengas internet, inicia sesión como ciudadano, revisa el borrador y toca **Enviar reporte**. Si ya tenías una sesión guardada, los reportes completos se encolan para tu cuenta y se reintentan al volver la conexión. Para iniciar sesión por primera vez y enviar al servidor se necesita conexión.
+
 ## Release y firma
 
 - `versionName = "1.0.0"`; el APK release se firma si existen

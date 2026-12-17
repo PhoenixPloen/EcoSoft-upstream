@@ -92,6 +92,8 @@ fun ConfirmReportScreen(
     onRetake: () -> Unit,
     onCreated: (com.ecosoft.app.domain.model.CreatedReport) -> Unit,
     onQueued: () -> Unit,
+    onSavedLocal: () -> Unit,
+    guest: Boolean,
     viewModel: ConfirmReportViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -311,8 +313,16 @@ fun ConfirmReportScreen(
                     .navigationBarsPadding()
                     .padding(EcoSpacing.page),
             ) {
+                if (guest && state.draft != null) {
+                    Text(
+                        "El reporte quedará en este celular. Para enviarlo, inicia sesión y revísalo en Reportes guardados.",
+                        style = EcoType.bodySm,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = EcoSpacing.sm),
+                    )
+                }
                 val requirement = when {
-                    state.sending || state.loading || state.draft == null -> null
+                    guest || state.sending || state.loading || state.draft == null -> null
                     !state.hasLocation -> "Marca el lugar del reporte para continuar"
                     state.catalogError != null -> "Vuelve a cargar los tipos de residuos"
                     state.catalog != null && state.draft?.categoryId == null -> "Elige el tipo de residuo"
@@ -327,13 +337,23 @@ fun ConfirmReportScreen(
                     )
                 }
                 EcoPrimaryButton(
-                    text = if (state.sending) "Enviando reporte…" else "Enviar reporte",
-                    onClick = { viewModel.submit(onCreated = onCreated, onQueued = onQueued) },
-                    enabled = state.canSubmit && state.catalog != null,
+                    text = when {
+                        guest -> "Guardar en este celular"
+                        state.sending -> "Guardando reporte…"
+                        else -> "Enviar reporte"
+                    },
+                    onClick = {
+                        if (guest) viewModel.saveLocal(onSavedLocal)
+                        else viewModel.submit(onCreated, onQueued, onSavedLocal)
+                    },
+                    enabled = !state.sending && if (guest) state.draft != null else state.canSubmit && state.catalog != null,
                     loading = state.sending,
                     fullWidth = true,
                     emphasized = true,
                 )
+                if (!guest && state.draft != null && !state.sending) {
+                    EcoTextAction("Guardar borrador", { viewModel.saveLocal(onSavedLocal) })
+                }
             }
         }
 

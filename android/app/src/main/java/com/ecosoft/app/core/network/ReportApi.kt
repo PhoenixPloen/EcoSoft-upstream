@@ -14,14 +14,21 @@ import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.Tag
 
 /** Report upload and creation endpoints (D3 contract frozen in the plan). */
 interface ReportApi {
     @POST("uploads")
-    suspend fun requestUpload(@Body body: UploadRequest): Response<UploadResponse>
+    suspend fun requestUpload(
+        @Body body: UploadRequest,
+        @Tag owner: ExpectedReportOwner? = null,
+    ): Response<UploadResponse>
 
     @POST("reports")
-    suspend fun createReport(@Body body: CreateReportRequest): Response<ReportDto>
+    suspend fun createReport(
+        @Body body: CreateReportRequest,
+        @Tag owner: ExpectedReportOwner? = null,
+    ): Response<ReportDto>
 
     @GET("reports")
     suspend fun listReports(

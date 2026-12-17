@@ -38,6 +38,8 @@ fun WelcomeScreen(
     onOpenLogin: () -> Unit,
     onOpenRegister: () -> Unit,
     onOpenPrivacy: () -> Unit,
+    onOfflineReport: () -> Unit,
+    onSavedReports: () -> Unit,
     viewModel: LoginViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -100,6 +102,8 @@ fun WelcomeScreen(
                             onClick = onOpenLogin,
                             enabled = !state.loading,
                         )
+                        EcoTextAction(text = "Reportar sin conexión", onClick = onOfflineReport, enabled = !state.loading)
+                        EcoTextAction(text = "Reportes guardados", onClick = onSavedReports)
                         EcoTextAction(text = "Política de privacidad", onClick = onOpenPrivacy)
                     }
                 }

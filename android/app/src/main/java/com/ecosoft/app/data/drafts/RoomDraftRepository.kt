@@ -1,17 +1,24 @@
 package com.ecosoft.app.data.drafts
 
+import com.ecosoft.app.core.session.SessionManager
 import com.ecosoft.app.domain.model.DraftStatus
+import com.ecosoft.app.domain.model.UserRole
 import com.ecosoft.app.domain.model.ReportDraft
 import com.ecosoft.app.domain.repository.DraftRepository
 import com.ecosoft.app.domain.repository.QUEUE_STATUSES
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 @Singleton
 class RoomDraftRepository @Inject constructor(
     private val dao: DraftReportDao,
+    private val sessions: SessionManager,
 ) : DraftRepository {
 
     override suspend fun save(draft: ReportDraft) {
@@ -22,7 +29,7 @@ class RoomDraftRepository @Inject constructor(
         dao.find(clientUuid)?.let(DraftMapping::toDomain)
 
     override suspend fun latestDraft(): ReportDraft? =
-        dao.latestWithStatus(DraftStatus.DRAFT.name)?.let(DraftMapping::toDomain)
+        sessions.currentUser.value?.id?.let { dao.latestDraft(it)?.let(DraftMapping::toDomain) }
 
     override suspend fun updateStatus(
         clientUuid: String,
@@ -50,28 +57,36 @@ class RoomDraftRepository @Inject constructor(
             rows.map(DraftMapping::toDomain)
         }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun observePendingCount(): Flow<Int> =
-        dao.observeCount(
-            listOf(DraftStatus.QUEUED.name, DraftStatus.SYNCING.name, DraftStatus.RETRYABLE.name),
-        )
+        sessions.currentUser.map { it?.id }.distinctUntilChanged().flatMapLatest { userId ->
+            if (userId == null) flowOf(0)
+            else dao.observeCount(userId, listOf(
+                DraftStatus.QUEUED.name, DraftStatus.SYNCING.name, DraftStatus.RETRYABLE.name,
+            ))
+        }
 
     override suspend fun dueForSync(now: Long, limit: Int, maxAttempts: Int): List<ReportDraft> {
-        return dao.dueForSync(now, now - 5 * 60_000, limit, maxAttempts).map(DraftMapping::toDomain)
+        val userId = sessions.currentUser.value?.takeIf { it.role == UserRole.CITIZEN }?.id
+            ?: return emptyList()
+        return dao.dueForSync(userId, now, now - 5 * 60_000, limit, maxAttempts).map(DraftMapping::toDomain)
     }
 
-    override suspend fun hasRetryableWork(maxAttempts: Int): Boolean = dao.hasRetryableWork(maxAttempts)
+    override suspend fun hasRetryableWork(maxAttempts: Int): Boolean {
+        val userId = sessions.currentUser.value?.takeIf { it.role == UserRole.CITIZEN }?.id ?: return false
+        return dao.hasRetryableWork(userId, maxAttempts)
+    }
+
+    override suspend fun resumeAfterLogin(userId: String) = dao.resumeAfterLogin(userId)
 
     override suspend fun syncedOlderThan(before: Long): List<ReportDraft> =
         dao.syncedOlderThan(DraftStatus.SYNCED.name, before).map(DraftMapping::toDomain)
 
     override suspend fun resetForRetry(clientUuid: String) {
-        dao.updateStatus(
-            clientUuid = clientUuid,
-            status = DraftStatus.QUEUED.name,
-            attempts = 0,
-            nextAttemptAt = null,
-            now = System.currentTimeMillis(),
-        )
+        val current = sessions.currentUser.value?.takeIf { it.role == UserRole.CITIZEN } ?: return
+        val draft = find(clientUuid) ?: return
+        if (draft.userId != current.id || draft.status !in setOf(DraftStatus.QUEUED, DraftStatus.RETRYABLE)) return
+        updateStatus(clientUuid, DraftStatus.QUEUED)
     }
 
     override suspend fun delete(clientUuid: String) {

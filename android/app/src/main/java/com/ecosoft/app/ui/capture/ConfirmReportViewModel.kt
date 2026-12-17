@@ -4,6 +4,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ecosoft.app.core.network.DomainError
+import com.ecosoft.app.core.session.SessionManager
+import com.ecosoft.app.data.sync.ConnectivityObserver
+import com.ecosoft.app.domain.model.UserRole
 import com.ecosoft.app.data.location.LocationProvider
 import com.ecosoft.app.data.sync.SyncTrigger
 import com.ecosoft.app.data.vision.ImageLabelerClient
@@ -80,6 +83,8 @@ class ConfirmReportViewModel @Inject constructor(
     private val locationProvider: LocationProvider,
     private val reportRepository: ReportRepository,
     private val syncTrigger: SyncTrigger,
+    private val sessions: SessionManager,
+    private val connectivity: ConnectivityObserver,
 ) : ViewModel() {
 
     private val draftId: String = savedStateHandle["draftId"] ?: ""
@@ -97,7 +102,7 @@ class ConfirmReportViewModel @Inject constructor(
     private fun load() {
         viewModelScope.launch {
             val draft = drafts.find(draftId)
-            if (draft == null) {
+            if (draft == null || (draft.userId != null && draft.userId != sessions.currentUser.value?.id)) {
                 _state.update { it.copy(loading = false, formError = "No encontramos el borrador") }
                 return@launch
             }
@@ -136,6 +141,8 @@ class ConfirmReportViewModel @Inject constructor(
         val startedAt = android.os.SystemClock.elapsedRealtime()
         val labels = try {
             labeler.label(path)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: TimeoutException) {
             android.util.Log.e("EcoCapture", "ML Kit timed out after 8 s", error)
             emptyList()
@@ -239,21 +246,45 @@ class ConfirmReportViewModel @Inject constructor(
         _state.update { it.copy(formError = null) }
     }
 
-    fun submit(onCreated: (CreatedReport) -> Unit, onQueued: () -> Unit) {
+    fun saveLocal(onSaved: () -> Unit) {
         val draft = _state.value.draft ?: return
         if (_state.value.sending) return
-        CaptureDraftValidator.firstError(draft)?.let { error ->
+        locationJob?.cancel()
+        _state.update { it.copy(sending = true, locationLoading = false) }
+        viewModelScope.launch {
+            draftWrites.withLock {
+                drafts.save(draft.copy(status = DraftStatus.LOCAL, lastError = null, lastErrorCode = null))
+            }
+            _state.update { it.copy(sending = false) }
+            onSaved()
+        }
+    }
+
+    fun submit(onCreated: (CreatedReport) -> Unit, onQueued: () -> Unit, onSaved: () -> Unit = {}) {
+        val draft = _state.value.draft ?: return
+        if (_state.value.sending) return
+        val user = sessions.currentUser.value?.takeIf { it.role == UserRole.CITIZEN }
+        if (user == null) {
+            saveLocal(onSaved)
+            return
+        }
+        if (draft.userId != null && draft.userId != user.id) return
+        val currentCategory = _state.value.catalog?.categories?.firstOrNull { it.slug == draft.categorySlug }
+        val ownedDraft = draft.copy(userId = user.id, categoryId = currentCategory?.id ?: draft.categoryId)
+        CaptureDraftValidator.firstError(ownedDraft)?.let { error ->
             _state.update { it.copy(formError = error) }
             return
         }
         locationJob?.cancel()
-        _state.update { it.copy(sending = true, formError = null, locationLoading = false) }
+        _state.update { it.copy(draft = ownedDraft, sending = true, formError = null, locationLoading = false) }
         viewModelScope.launch {
             draftWrites.withLock {
-                drafts.save(draft)
+                drafts.save(ownedDraft)
                 drafts.updateStatus(draft.clientUuid, DraftStatus.SYNCING)
             }
-            when (val outcome = reportRepository.submit(draft)) {
+            val outcome = if (connectivity.isOnline.value) reportRepository.submit(ownedDraft)
+            else SubmitOutcome.Queued("Guardado en este celular. Se enviará al recuperar la conexión.")
+            when (outcome) {
                 is SubmitOutcome.Created -> {
                     drafts.updateStatus(
                         draft.clientUuid,

@@ -57,4 +57,5 @@ object Destinations {
     const val DEEP_LINK_REPORT = "ecosoft://reports/{reportId}"
 
     val AUTH_ROUTES = setOf(WELCOME, LOGIN, RECOVERY, REGISTER, PRIVACY)
+    val OFFLINE_ROUTES = setOf(CAMERA, CONFIRM, PENDING)
 }

@@ -66,6 +66,7 @@ describeDb('database migrations and seed (integration)', () => {
       '012_report_media.sql',
       '013_recycling_points.sql',
       '014_exposure_geometries.sql',
+      '015_recompute_health_priorities.sql',
     ]);
     for (const row of migrations.rows) {
       expect(row.checksum).toMatch(/^[0-9a-f]{64}$/);

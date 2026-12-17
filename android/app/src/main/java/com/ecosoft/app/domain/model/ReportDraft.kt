@@ -3,6 +3,7 @@ package com.ecosoft.app.domain.model
 /** Persisted state of a report in progress (D4-T5, extended by D6). */
 enum class DraftStatus {
     DRAFT,
+    LOCAL,
     QUEUED,
     SYNCING,
     SYNCED,
