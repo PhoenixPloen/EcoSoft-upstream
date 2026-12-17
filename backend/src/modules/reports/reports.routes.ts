@@ -217,6 +217,7 @@ export function createReportsRouter(deps: ReportsRouterDeps): Router {
       imageKey: body.imageKey,
       latitude: body.latitude,
       longitude: body.longitude,
+      ...(body.extentEnd === undefined ? {} : { extentEnd: body.extentEnd }),
       ...(body.accuracyM === undefined ? {} : { accuracyM: body.accuracyM }),
       capturedAt: body.capturedAt,
       severity: body.severity,

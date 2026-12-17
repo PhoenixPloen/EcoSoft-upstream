@@ -81,6 +81,11 @@ export const AiLabelSchema = registry.register(
   }),
 );
 
+const CoordinatesSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+});
+
 export const CreateReportRequestSchema = registry.register(
   'CreateReportRequest',
   z
@@ -91,6 +96,7 @@ export const CreateReportRequestSchema = registry.register(
       latitude: z.number().min(-90).max(90).openapi({ example: 4.71104 }),
       longitude: z.number().min(-180).max(180).openapi({ example: -74.07209 }),
       accuracyM: z.number().min(0).max(100_000).optional(),
+      extentEnd: CoordinatesSchema.optional(),
       capturedAt: z.string().datetime({ offset: true }),
       severity: z.number().int().min(1).max(3),
       notes: z.string().max(280).optional(),
@@ -108,6 +114,7 @@ const LocationSchema = z.object({
   latitude: z.number(),
   longitude: z.number(),
   accuracyM: z.number().nullable(),
+  extentEnd: CoordinatesSchema.optional(),
 });
 
 const PrioritySchema = z.object({
@@ -276,6 +283,12 @@ export const ZoneSchema = registry.register(
     name: z.string(),
     type: ZoneTypeSchema,
     center: z.object({ latitude: z.number(), longitude: z.number() }),
+    footprint: z
+      .object({
+        type: z.literal('MultiPolygon'),
+        coordinates: z.array(z.array(z.array(z.array(z.number())))),
+      })
+      .optional(),
     radiusM: z.number().int().min(20).max(500),
     weight: z.number().min(0).max(1),
     isActive: z.boolean(),

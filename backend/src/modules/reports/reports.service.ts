@@ -9,7 +9,7 @@ import type { StorageService } from './storage.service.js';
 import { MAX_UPLOAD_BYTES } from './storage.service.js';
 import { assertRealImage, sanitizeImage } from './image.service.js';
 import { assertOwnedImageKey, thumbKeyFor } from './media-key.js';
-import type { AiLabel, HistoryRecord, ReportRecord, ReportStatus } from './types.js';
+import type { AiLabel, Coordinates, HistoryRecord, ReportRecord, ReportStatus } from './types.js';
 
 /**
  * Reports application service (D3).
@@ -29,6 +29,7 @@ export interface CreateReportInput {
   readonly latitude: number;
   readonly longitude: number;
   readonly accuracyM?: number;
+  readonly extentEnd?: Coordinates;
   readonly capturedAt: string;
   readonly severity: number;
   readonly notes?: string;
@@ -72,6 +73,23 @@ export interface ReportsService {
 }
 
 const MAX_AI_LABELS = 10;
+const MAX_SEGMENT_M = 2_000;
+
+function assertExtent(start: Coordinates, end: Coordinates): void {
+  const radians = Math.PI / 180;
+  const a =
+    Math.sin(((end.latitude - start.latitude) * radians) / 2) ** 2 +
+    Math.cos(start.latitude * radians) *
+      Math.cos(end.latitude * radians) *
+      Math.sin(((end.longitude - start.longitude) * radians) / 2) ** 2;
+  const distanceM = 2 * 6_371_008.8 * Math.asin(Math.min(1, Math.sqrt(a)));
+  if (distanceM < 5 || distanceM > MAX_SEGMENT_M) {
+    throw new AppError('VALIDATION_ERROR', 'Marca un tramo de entre 5 m y 2 km.', {
+      status: 422,
+      errors: [{ path: 'extentEnd', message: 'Escoge un final a entre 5 m y 2 km del inicio.' }],
+    });
+  }
+}
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
 
 /** Allowed transitions and whether they require an explanatory note. */
@@ -131,6 +149,7 @@ export class DefaultReportsService implements ReportsService {
     }
 
     assertOwnedImageKey(input.imageKey, userId);
+    if (input.extentEnd !== undefined) assertExtent(input, input.extentEnd);
 
     const category = await this.deps.catalog.getCategoryById(input.categoryId);
     if (category === null) {
@@ -203,6 +222,7 @@ export class DefaultReportsService implements ReportsService {
           imageBytes: sanitized.bytes,
           latitude: input.latitude,
           longitude: input.longitude,
+          ...(input.extentEnd === undefined ? {} : { extentEnd: input.extentEnd }),
           accuracyM: input.accuracyM ?? null,
           capturedAt,
           severity: input.severity,
@@ -223,7 +243,7 @@ export class DefaultReportsService implements ReportsService {
         await tx.recompute(reportId);
         await tx.refreshCluster(clusterId, true);
 
-        const peers = await tx.peerIds(clusterId, reportId, 100);
+        const peers = await (tx.nearbyIds?.(reportId) ?? tx.peerIds(clusterId, reportId, 100));
         for (const peerId of peers) {
           await tx.recompute(peerId);
         }
@@ -334,9 +354,6 @@ export class DefaultReportsService implements ReportsService {
 
       if (before.cluster !== null) {
         await tx.refreshCluster(before.cluster.id, false);
-        for (const peerId of await tx.peerIds(before.cluster.id, id, 100)) {
-          await tx.recompute(peerId);
-        }
       }
       await tx.recompute(id);
 

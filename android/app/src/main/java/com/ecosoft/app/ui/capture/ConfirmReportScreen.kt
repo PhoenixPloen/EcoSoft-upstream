@@ -105,6 +105,9 @@ fun ConfirmReportScreen(
             PackageManager.PERMISSION_GRANTED
 
     var pickingLocation by rememberSaveable { mutableStateOf(false) }
+    var pickingExtent by rememberSaveable { mutableStateOf(false) }
+    var showingRecycling by rememberSaveable { mutableStateOf(false) }
+    var extentError by rememberSaveable { mutableStateOf(false) }
     var pickingCategory by rememberSaveable { mutableStateOf(false) }
     var locationPermissionRequested by rememberSaveable { mutableStateOf(false) }
     var locationPermissionDenied by rememberSaveable { mutableStateOf(false) }
@@ -229,11 +232,36 @@ fun ConfirmReportScreen(
                             text = "Coordenadas ${"%.6f".format(it.latitude)} · ${"%.6f".format(it.longitude)}",
                             style = EcoType.caption, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        val end = it.extentEnd
+                        Text(
+                            if (end == null) "Si la acumulación abarca parte de la calle, indica dónde termina."
+                            else "Tramo marcado hasta ${"%.5f".format(end.latitude)}, ${"%.5f".format(end.longitude)}.",
+                            style = EcoType.bodySm,
+                        )
+                        EcoTextAction(
+                            text = if (end == null) "Marcar fin del tramo" else "Editar fin del tramo",
+                            onClick = { if (!state.sending) { extentError = false; pickingExtent = true } },
+                        )
+                        if (end != null && !state.sending) EcoTextAction("Dejar solo el punto inicial", viewModel::clearExtent)
+                    }
+                }
+            }
+            val recyclable = state.selectedCategory?.takeIf { it.stream.code == "aprovechable" }
+            if (recyclable != null && state.hasLocation) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = EcoShape.md,
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(EcoSpacing.md)) {
+                        Text("Dónde reciclar", style = EcoType.titleMd)
+                        Text("Si el material es tuyo y está limpio, consulta dónde llevarlo.", style = EcoType.bodySm)
+                        EcoTextAction("Buscar puntos cercanos", { showingRecycling = true })
                     }
                 }
             }
             if (state.draft != null) {
-                SectionTitle("Severidad")
+                SectionTitle("Percepción de la acumulación")
                 state.selectedCategory?.let { category ->
                     Text(
                         text = "Sugerencia para este residuo: ${category.defaultSeverity.label}. Ajusta según lo que veas.",
@@ -242,7 +270,7 @@ fun ConfirmReportScreen(
                     )
                 }
                 Text(
-                    text = "¿Qué tanto residuo hay y qué tan urgente es?",
+                    text = "Indica lo que observas. Tu valoración aporta hasta 5 puntos a la prioridad municipal.",
                     style = EcoType.bodySm,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -309,6 +337,35 @@ fun ConfirmReportScreen(
             }
         }
 
+    }
+
+    if (showingRecycling) {
+        val draft = state.draft
+        val category = state.selectedCategory
+        val lat = draft?.latitude
+        val lng = draft?.longitude
+        if (lat != null && lng != null && category != null) {
+            RecyclingPointsDialog(
+                origin = com.ecosoft.app.domain.model.GeoPoint(lat, lng, null, 0),
+                category = category,
+                onDismiss = { showingRecycling = false },
+            )
+        }
+    }
+
+    if (pickingExtent) {
+        val draft = state.draft
+        ReportLocationPicker(
+            latitude = draft?.extentEnd?.latitude ?: draft?.latitude,
+            longitude = draft?.extentEnd?.longitude ?: draft?.longitude,
+            endOfExtent = true,
+            error = if (extentError) "Marca el final a entre 5 metros y 2 kilómetros del inicio." else null,
+            onDismiss = { pickingExtent = false },
+            onConfirm = { latitude, longitude ->
+                extentError = !viewModel.selectExtentEnd(latitude, longitude)
+                if (!extentError) pickingExtent = false
+            },
+        )
     }
 
     if (pickingLocation) {
@@ -593,7 +650,7 @@ private fun CategoryOption(
                 )
             }
             Text(
-                text = "Prioridad ${category.referencePriority.label.lowercase()}",
+                text = "Prioridad referencial del material: ${category.referencePriority.label.lowercase()}",
                 style = EcoType.caption,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -617,13 +674,23 @@ private fun StreamSection(category: ReportCategory) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (category.requiresHandlingNote) {
+        if (category.stream.code == "peligroso") {
             Surface(
-                color = if (category.stream.code == "peligroso") {
-                    MaterialTheme.colorScheme.errorContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                },
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                shape = EcoShape.md,
+            ) {
+                Column(Modifier.fillMaxWidth().padding(EcoSpacing.md)) {
+                    Text("Posible residuo peligroso", style = EcoType.titleMd)
+                    Text(
+                        "Mantén distancia. Evita tocar, mover o abrir el residuo. Si puedes reportarlo sin acercarte, comparte la ubicación para orientar a la municipalidad.",
+                        style = EcoType.bodySm,
+                    )
+                }
+            }
+        } else if (category.requiresHandlingNote) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shape = EcoShape.md,
                 modifier = Modifier.fillMaxWidth(),
             ) {

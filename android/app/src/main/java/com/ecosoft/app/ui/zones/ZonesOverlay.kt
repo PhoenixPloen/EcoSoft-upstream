@@ -4,6 +4,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Region
 import android.graphics.Point
 import android.view.MotionEvent
 import com.ecosoft.app.domain.model.SensitiveZone
@@ -26,7 +29,12 @@ class ZonesOverlay(
     var onZoneTap: (SensitiveZone) -> Unit = {}
     var onMapTap: (Double, Double) -> Unit = { _, _ -> }
 
-    private data class Hit(val zone: SensitiveZone, val x: Float, val y: Float, val radius: Float)
+    private data class Hit(
+        val zone: SensitiveZone, val x: Float, val y: Float, val radius: Float, val area: Region? = null,
+    ) {
+        fun includes(x: Float, y: Float): Boolean =
+            area?.contains(x.toInt(), y.toInt()) ?: (hypot(x - this.x, y - this.y) <= radius)
+    }
 
     private var hits: List<Hit> = emptyList()
     private var downX = 0f
@@ -47,13 +55,36 @@ class ZonesOverlay(
             val color = colorForType(zone.type)
             fill.color = Color.argb(48, Color.red(color), Color.green(color), Color.blue(color))
             stroke.color = color
-            canvas.drawCircle(point.x.toFloat(), point.y.toFloat(), radius, fill)
-            canvas.drawCircle(point.x.toFloat(), point.y.toFloat(), radius, stroke)
-            canvas.drawCircle(point.x.toFloat(), point.y.toFloat(), 4f * density, stroke)
-            drawn += Hit(zone, point.x.toFloat(), point.y.toFloat(), radius)
+            if (zone.footprint.isEmpty()) {
+                canvas.drawCircle(point.x.toFloat(), point.y.toFloat(), radius, fill)
+                canvas.drawCircle(point.x.toFloat(), point.y.toFloat(), radius, stroke)
+                canvas.drawCircle(point.x.toFloat(), point.y.toFloat(), 4f * density, stroke)
+                drawn += Hit(zone, point.x.toFloat(), point.y.toFloat(), radius)
+            } else {
+                val path = Path().apply { fillType = Path.FillType.EVEN_ODD }
+                zone.footprint.forEach { polygon ->
+                    polygon.forEach { ring ->
+                        ring.filter { it.size >= 2 }.forEachIndexed { index, coordinate ->
+                            projection.toPixels(GeoPoint(coordinate[1], coordinate[0]), point)
+                            if (index == 0) path.moveTo(point.x.toFloat(), point.y.toFloat())
+                            else path.lineTo(point.x.toFloat(), point.y.toFloat())
+                        }
+                        path.close()
+                    }
+                }
+                canvas.drawPath(path, fill)
+                canvas.drawPath(path, stroke)
+                val bounds = RectF()
+                path.computeBounds(bounds, true)
+                val region = Region().apply {
+                    setPath(path, Region(bounds.left.toInt(), bounds.top.toInt(),
+                        bounds.right.toInt() + 1, bounds.bottom.toInt() + 1))
+                }
+                drawn += Hit(zone, 0f, 0f, 0f, region)
+            }
         }
 
-        draftZone?.let { draft ->
+        draftZone?.takeUnless { it.imported }?.let { draft ->
             projection.toPixels(GeoPoint(draft.latitude, draft.longitude), point)
             val radius = projection.metersToPixels(draft.radiusM.toFloat())
             val color = colorForType(draft.type)
@@ -86,7 +117,7 @@ class ZonesOverlay(
             MotionEvent.ACTION_UP -> {
                 if (!dragging) {
                     val hit = hits.firstOrNull { candidate ->
-                        hypot(event.x - candidate.x, event.y - candidate.y) <= candidate.radius
+                        candidate.includes(event.x, event.y)
                     }
                     if (hit != null) {
                         onZoneTap(hit.zone)

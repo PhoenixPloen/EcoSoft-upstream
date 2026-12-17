@@ -49,6 +49,11 @@ export interface ClusterSummary {
   readonly lastSeenAt: Date;
 }
 
+export interface Coordinates {
+  readonly latitude: number;
+  readonly longitude: number;
+}
+
 export interface ReportRecord {
   readonly id: string;
   readonly userId: string;
@@ -62,6 +67,7 @@ export interface ReportRecord {
   readonly latitude: number;
   readonly longitude: number;
   readonly accuracyM: number | null;
+  readonly extentEnd?: Coordinates;
   readonly capturedAt: Date;
   readonly severity: number;
   readonly notes: string | null;
@@ -107,7 +113,13 @@ export interface PriorityEvaluation {
   readonly activeReports: number;
 }
 
+export interface ZoneFootprint {
+  readonly type: 'MultiPolygon';
+  readonly coordinates: number[][][][];
+}
+
 export interface ZoneRecord {
+  readonly footprint?: ZoneFootprint;
   readonly id: string;
   readonly name: string;
   readonly type: ZoneType;

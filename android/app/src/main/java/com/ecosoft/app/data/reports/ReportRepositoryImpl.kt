@@ -88,6 +88,9 @@ class ReportRepositoryImpl @Inject constructor(
                     latitude = latitude,
                     longitude = longitude,
                     accuracyM = draft.accuracyM,
+                    extentEnd = draft.extentEnd?.let {
+                        com.ecosoft.app.core.network.dto.LocationDto(it.latitude, it.longitude)
+                    },
                     capturedAt = Instant.ofEpochMilli(draft.capturedAtEpochMs).toString(),
                     severity = draft.severity.ordinal + 1,
                     notes = draft.notes.takeIf { it.isNotBlank() },

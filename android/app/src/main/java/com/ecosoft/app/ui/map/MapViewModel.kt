@@ -19,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -42,6 +43,11 @@ data class MapUiState(
     val locating: Boolean = false,
     val locationError: String? = null,
     val userPosition: com.ecosoft.app.domain.model.GeoPoint? = null,
+    val heatEnabled: Boolean = false,
+    val heatReports: List<ReportSummary> = emptyList(),
+    val heatLoading: Boolean = false,
+    val heatError: Boolean = false,
+    val heatCapped: Boolean = false,
 ) {
     companion object {
         fun defaultViewport(): MapViewport {
@@ -86,6 +92,7 @@ class MapViewModel @Inject constructor(
     private val viewportFlow = MutableStateFlow(_state.value.viewport)
     private val filtersFlow = MutableStateFlow<Set<Priority>>(emptySet())
     private val reportFiltersFlow = MutableStateFlow(MapReportFilters())
+    private val heatFlow = MutableStateFlow(false)
     private val cache = mutableMapOf<String, CachedResult>()
 
     /** A deep-link/report target must not be replaced by automatic centering. */
@@ -101,6 +108,9 @@ class MapViewModel @Inject constructor(
         focusHolder.consume()?.let { (lat, lng) ->
             explicitFocus = true
             applyFocus(lat, lng, USER_FOCUS_ZOOM)
+        }
+        viewModelScope.launch {
+            combine(viewportFlow, heatFlow, ::Pair).collectHeatRequests()
         }
         viewModelScope.launch {
             combine(viewportFlow, filtersFlow, reportFiltersFlow, ::Triple)
@@ -131,6 +141,30 @@ class MapViewModel @Inject constructor(
                     }
                 }
         }
+    }
+
+    private suspend fun kotlinx.coroutines.flow.Flow<Pair<MapViewport, Boolean>>.collectHeatRequests() {
+        collectLatest { request ->
+            val (viewport, enabled) = request
+            val bbox = viewport.toBbox() ?: return@collectLatest
+            if (!enabled) return@collectLatest
+            _state.update { it.copy(heatLoading = true, heatError = false) }
+            delay(DEBOUNCE_MS)
+            try {
+                val result = repository.mapReports(bbox, emptySet(), MAP_PAGE_SIZE,
+                    MapReportFilters(days = 90, includeResolved = true))
+                _state.update { it.copy(heatReports = result.reports, heatLoading = false, heatCapped = result.tooMany) }
+            } catch (_: DomainError) {
+                _state.update { it.copy(heatReports = emptyList(), heatLoading = false, heatError = true, heatCapped = false) }
+            }
+        }
+    }
+
+    fun toggleHeat() {
+        val enabled = !heatFlow.value
+        _state.update { it.copy(heatEnabled = enabled, heatReports = emptyList(), heatLoading = enabled,
+            heatError = false, heatCapped = false, selected = null) }
+        heatFlow.value = enabled
     }
 
     fun onViewportChanged(viewport: MapViewport) {

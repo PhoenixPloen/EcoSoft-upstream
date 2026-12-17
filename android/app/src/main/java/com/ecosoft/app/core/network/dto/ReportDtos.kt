@@ -36,6 +36,7 @@ data class CreateReportRequest(
     val notes: String? = null,
     val aiLabels: List<AiLabelDto> = emptyList(),
     val aiSuggested: Boolean = false,
+    val extentEnd: LocationDto? = null,
 )
 
 @Serializable

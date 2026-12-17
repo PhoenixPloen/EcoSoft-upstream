@@ -174,8 +174,10 @@ fun RegisterScreen(
                         fullWidth = true,
                     )
                     Text(
-                        state.birthDateError ?: "La fecha se usa para comprobar que tienes 14 años o más.",
+                        state.birthDateError ?: "Usamos esta fecha durante el registro. EcoSoft no la guarda en tu perfil.",
                         style = EcoType.bodySm,
+                        color = if (state.birthDateError != null) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 EcoCard(modifier = Modifier.fillMaxWidth()) {

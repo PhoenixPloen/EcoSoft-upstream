@@ -20,6 +20,7 @@ data class ZoneForm(
     val latitude: Double,
     val longitude: Double,
     val radiusM: Int = 80,
+    val imported: Boolean = false,
 ) {
     val isNew: Boolean get() = id == null
     val isValid: Boolean get() = name.trim().length in 3..80 && radiusM in 20..500
@@ -80,6 +81,7 @@ class ZonesViewModel @Inject constructor(
                     latitude = zone.latitude,
                     longitude = zone.longitude,
                     radiusM = zone.radiusM,
+                    imported = zone.footprint.isNotEmpty(),
                 ),
             )
         }

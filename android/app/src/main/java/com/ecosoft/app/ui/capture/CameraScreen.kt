@@ -197,18 +197,23 @@ private fun CameraContent(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var autoFlash by remember { mutableStateOf(false) }
+    val nightCapture = java.time.LocalTime.now().hour.let { it >= 18 || it < 6 }
+    var flashMode by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(if (nightCapture) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_AUTO)
+    }
+    var hasFlash by remember { mutableStateOf(false) }
+    val flashLabel = when (flashMode) {
+        ImageCapture.FLASH_MODE_ON -> "Flash encendido"
+        ImageCapture.FLASH_MODE_OFF -> "Flash apagado"
+        else -> "Flash automático"
+    }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var provider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     var initialized by remember { mutableStateOf(false) }
     var initFailed by remember { mutableStateOf(false) }
 
-    LaunchedEffect(autoFlash) {
-        imageCapture?.flashMode = if (autoFlash) {
-            ImageCapture.FLASH_MODE_AUTO
-        } else {
-            ImageCapture.FLASH_MODE_OFF
-        }
+    LaunchedEffect(imageCapture, flashMode, hasFlash) {
+        imageCapture?.flashMode = if (hasFlash) flashMode else ImageCapture.FLASH_MODE_OFF
     }
 
     DisposableEffect(Unit) {
@@ -235,12 +240,13 @@ private fun CameraContent(
                                 .setTargetResolution(Size(1920, 1440))
                                 .build()
                             cameraProvider.unbindAll()
-                            cameraProvider.bindToLifecycle(
+                            val camera = cameraProvider.bindToLifecycle(
                                 lifecycleOwner,
                                 CameraSelector.DEFAULT_BACK_CAMERA,
                                 preview,
                                 capture,
                             )
+                            hasFlash = camera.cameraInfo.hasFlashUnit()
                             imageCapture = capture
                             initialized = true
                         }.onFailure { initFailed = true }
@@ -272,12 +278,19 @@ private fun CameraContent(
                 modifier = Modifier.weight(1f),
             )
             IconButton(
-                onClick = { autoFlash = !autoFlash },
+                onClick = {
+                    flashMode = when (flashMode) {
+                        ImageCapture.FLASH_MODE_AUTO -> ImageCapture.FLASH_MODE_ON
+                        ImageCapture.FLASH_MODE_ON -> ImageCapture.FLASH_MODE_OFF
+                        else -> ImageCapture.FLASH_MODE_AUTO
+                    }
+                },
+                enabled = hasFlash,
                 modifier = Modifier.size(48.dp),
             ) {
                 Icon(
-                    imageVector = if (autoFlash) EcoIcons.FlashOn else EcoIcons.FlashOff,
-                    contentDescription = if (autoFlash) "Desactivar flash" else "Activar flash",
+                    imageVector = if (flashMode == ImageCapture.FLASH_MODE_OFF || !hasFlash) EcoIcons.FlashOff else EcoIcons.FlashOn,
+                    contentDescription = if (hasFlash) flashLabel else "Cámara sin flash",
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }

@@ -24,6 +24,7 @@ data class LocationDto(
     val latitude: Double,
     val longitude: Double,
     val accuracyM: Float? = null,
+    val extentEnd: LocationDto? = null,
 )
 
 @Serializable
@@ -127,6 +128,7 @@ fun ReportSummaryDto.toReportSummary(mediaUrl: (String?) -> String?): com.ecosof
         priorityScore = priority.score,
         status = statusToDomain(status),
         location = location.toDomain(),
+        extentEnd = location.extentEnd?.toDomain(),
         capturedAtEpochMs = parseInstant(capturedAt),
         activeCount = recurrence?.activeCount ?: 0,
         distanceToNearestZoneM = distanceToNearestZoneM,
@@ -141,6 +143,7 @@ fun ReportDetailDto.toReportDetail(mediaUrl: (String?) -> String?): com.ecosoft.
         imageUrl = mediaUrl(imageUrl),
         thumbUrl = mediaUrl(thumbUrl),
         location = location.toDomain(),
+        extentEnd = location.extentEnd?.toDomain(),
         capturedAtEpochMs = parseInstant(capturedAt),
         createdAtEpochMs = createdAt?.let(::parseInstant),
         severity = severityToDomain(severity),

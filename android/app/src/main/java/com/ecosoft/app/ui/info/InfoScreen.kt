@@ -72,6 +72,9 @@ fun InfoScreen(
                 .padding(horizontal = EcoSpacing.page),
             verticalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
         ) {
+            Paragraph(
+                "EcoSoft ayuda a reportar acumulaciones en espacios públicos y a orientar la atención municipal para reducir la exposición a residuos. Da especial importancia a los riesgos cerca de escuelas, centros de salud y cuerpos de agua.",
+            )
             InfoSection(
                 icon = EcoIcons.Warning,
                 title = "Cómo se calcula la prioridad",
@@ -188,9 +191,11 @@ private fun PriorityContent() {
         "Cada reporte recibe un puntaje de 0 a 100. El servidor combina cuatro " +
             "factores con estos pesos de referencia:",
     )
-    Bullet("Severidad", "40 % · qué tan grave es el punto (baja, media o alta).")
-    Bullet("Zonas sensibles", "30 % · cercanía a colegios, cuerpos de agua o centros de salud.")
-    Bullet("Recurrencia", "30 % · otros reportes activos en un radio de 50 m durante 30 días. Cinco reportes completan el aporte.")
+    Bullet("Tipo de residuo", "60 % · riesgo sanitario y ambiental del material según el catálogo de EcoSoft.")
+    Bullet("Exposición alrededor", "20 % · cercanía a una escuela, centro de salud o cuerpo de agua.")
+    Bullet("Recurrencia", "15 % · reportes de los últimos 30 días a 50 m del punto o tramo. Cinco reportes adicionales completan el aporte.")
+    Bullet("Percepción ciudadana", "5 % · valoración de la persona que reporta.")
+    Paragraph("El artículo 30 del Decreto Legislativo 1278 orienta qué se considera peligroso. Los porcentajes corresponden a la operación de EcoSoft.")
     Paragraph(
         "El resultado se clasifica en alta (67 o más), media (desde 34 y por debajo de 67) o baja (menos de 34).",
     )

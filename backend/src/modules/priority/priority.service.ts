@@ -7,13 +7,13 @@ import type { PriorityConfig, PriorityLevel } from './priority.config.js';
  * tested without PostgreSQL. SQL that produces `zones` and `activeReports`
  * lives in the repositories.
  *
- *   score = 0.35·S + 0.25·T + 0.25·P + 0.15·F
+ *   default score = 0.05·S + 0.60·T + 0.20·P + 0.15·F
  *
  * - S severity: (severity - 1) / 2 × 100 → 0 / 50 / 100
  * - T type: categories.type_weight (server-owned, 0..100)
- * - P proximity: max over active zones of 100 × weight × (1 − d/500) while
+ * - P proximity: max over active zones of 100 × weight × (1 − d/zoneInfluenceM) while
  *   the report is within `zoneInfluenceM` of the zone edge
- * - F frequency: min(100, max(0, n − 1) × 25), n = active reports in radius
+ * - F frequency: min(100, max(0, n − 1) × 20), n includes the subject and recent neighbours
  *
  * Hazard floor: a `peligroso` stream is never shown as `baja`; the score is
  * raised to PRIORITY_MEDIA_MIN and the original score is kept in the breakdown.
@@ -36,7 +36,7 @@ export interface ComputePriorityInput {
   /** Catalog slug, echoed in the breakdown for the municipal console. */
   readonly categorySlug?: string;
   readonly zones: readonly PriorityZoneInput[];
-  /** Active reports within the radius/window, INCLUDING the current one. */
+  /** Recent neighbours of any status, plus the report being scored. */
   readonly activeReports: number;
   readonly config: PriorityConfig;
 }

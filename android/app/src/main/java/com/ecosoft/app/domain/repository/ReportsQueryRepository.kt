@@ -27,7 +27,12 @@ interface ReportsQueryRepository {
     fun mediaUrl(path: String?): String?
 }
 
-data class MapReportFilters(val status: ReportStatus? = null, val days: Long? = null, val zoneId: String? = null)
+data class MapReportFilters(
+    val status: ReportStatus? = null,
+    val days: Long? = null,
+    val zoneId: String? = null,
+    val includeResolved: Boolean = false,
+)
 
 /** Priority list used by the map filters (wire values). */
 fun Set<Priority>.toWireList(): String? =

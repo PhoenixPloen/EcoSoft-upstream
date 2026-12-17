@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.ecosoft.app.domain.map.MapViewport
 import com.ecosoft.app.ui.map.EcoMapView
+import com.ecosoft.app.ui.map.drawReportExtent
 import com.ecosoft.app.ui.map.MapMarkerPainter
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -376,7 +377,12 @@ private fun Timeline(detail: ReportDetail, dateFormat: SimpleDateFormat) {
 @Composable
 private fun LocationCard(detail: ReportDetail, onOpenMap: (Double, Double) -> Unit) {
     EcoCard(modifier = Modifier.fillMaxWidth()) {
-        val markerColor = MaterialTheme.colorScheme.primary.toArgb()
+        if (detail.extentEnd != null) Text(
+            "La acumulación se extiende a lo largo del tramo marcado.",
+            style = EcoType.bodySm,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val markerColor = MaterialTheme.colorScheme.error.toArgb()
         EcoMapView(
             initialViewport = MapViewport(
                 north = detail.location.latitude + 0.003,
@@ -461,6 +467,7 @@ private fun streamEnumFor(code: String): WasteStream = when (code) {
 /** Static mini-map marker (the detail card owns the single overlay). */
 private fun MapView.addReportMarker(detail: ReportDetail, color: Int) {
     if (overlays.any { it is Marker }) return
+    drawReportExtent(detail, color)
     overlays.add(
         Marker(this).apply {
             position = GeoPoint(detail.location.latitude, detail.location.longitude)

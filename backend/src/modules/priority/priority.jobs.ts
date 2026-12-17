@@ -90,8 +90,14 @@ async function processJob(
       return recomputeClusterInTx(client, job.clusterId, priority);
     }
     case 'nightly_recompute': {
-      const ids = await activeReportIds(client, null, NIGHTLY_BATCH_SIZE);
-      return recomputeReportsInTx(client, ids, priority);
+      let afterId: string | null = null;
+      let recomputed = 0;
+      for (;;) {
+        const ids = await activeReportIds(client, afterId, NIGHTLY_BATCH_SIZE);
+        if (ids.length === 0) return recomputed;
+        recomputed += await recomputeReportsInTx(client, ids, priority);
+        afterId = ids[ids.length - 1] ?? null;
+      }
     }
     default:
       return 0;

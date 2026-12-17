@@ -1,0 +1,156 @@
+{
+  "type": "FeatureCollection",
+  "attribution": "© OpenStreetMap contributors",
+  "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "source": "https://api.openstreetmap.org/api/0.6/map?bbox=-77.017,-12.072,-77.009,-12.062",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "way/437649814",
+      "properties": {
+        "name": "Institución Educativa Santa Maria Goretti",
+        "amenity": "school"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -77.0154643,
+              -12.0655431
+            ],
+            [
+              -77.0152978,
+              -12.0666782
+            ],
+            [
+              -77.0149741,
+              -12.0666328
+            ],
+            [
+              -77.0151406,
+              -12.0654978
+            ],
+            [
+              -77.0154643,
+              -12.0655431
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/437662141",
+      "properties": {
+        "name": "Mons. Marcos Libardoni",
+        "amenity": "school"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -77.0096751,
+              -12.0715841
+            ],
+            [
+              -77.0096491,
+              -12.0716834
+            ],
+            [
+              -77.0094455,
+              -12.0716324
+            ],
+            [
+              -77.0094716,
+              -12.0715331
+            ],
+            [
+              -77.0096751,
+              -12.0715841
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/438041575",
+      "properties": {
+        "name": "PoliClinico Gamarra",
+        "amenity": "clinic"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -77.017325,
+              -12.0704512
+            ],
+            [
+              -77.0173098,
+              -12.0705552
+            ],
+            [
+              -77.016934,
+              -12.0705027
+            ],
+            [
+              -77.0169492,
+              -12.0703987
+            ],
+            [
+              -77.0170809,
+              -12.0704171
+            ],
+            [
+              -77.0172892,
+              -12.0704462
+            ],
+            [
+              -77.017325,
+              -12.0704512
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1016726371",
+      "properties": {
+        "name": "Centro De Salud Mental Comunitario La Victoria",
+        "amenity": "hospital"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -77.0135159,
+              -12.0709928
+            ],
+            [
+              -77.0134322,
+              -12.0715573
+            ],
+            [
+              -77.0132822,
+              -12.0715361
+            ],
+            [
+              -77.0133659,
+              -12.0709716
+            ],
+            [
+              -77.0135159,
+              -12.0709928
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

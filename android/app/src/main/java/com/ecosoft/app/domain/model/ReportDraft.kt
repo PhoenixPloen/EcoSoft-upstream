@@ -36,6 +36,7 @@ data class ReportDraft(
     val nextAttemptAtEpochMs: Long? = null,
     /** Owning account, so queues never mix between users (D6). */
     val userId: String? = null,
+    val extentEnd: GeoPoint? = null,
 )
 
 /** Minimal response of `POST /v1/reports` needed by the success screen. */

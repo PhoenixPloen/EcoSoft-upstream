@@ -146,6 +146,7 @@ export interface ReportSummaryResponse {
     readonly latitude: number;
     readonly longitude: number;
     readonly accuracyM: number | null;
+    readonly extentEnd?: { readonly latitude: number; readonly longitude: number };
   };
   readonly capturedAt: string;
   readonly recurrence: ReturnType<typeof serializeRecurrence>;
@@ -167,6 +168,7 @@ export function serializeReportSummary(
       latitude: report.latitude,
       longitude: report.longitude,
       accuracyM: report.accuracyM,
+      ...(report.extentEnd === undefined ? {} : { extentEnd: report.extentEnd }),
     },
     capturedAt: report.capturedAt.toISOString(),
     recurrence: serializeRecurrence(report, config),
@@ -213,6 +215,7 @@ export function serializeReportDetail(
       latitude: report.latitude,
       longitude: report.longitude,
       accuracyM: report.accuracyM,
+      ...(report.extentEnd === undefined ? {} : { extentEnd: report.extentEnd }),
     },
     capturedAt: report.capturedAt.toISOString(),
     severity: report.severity,

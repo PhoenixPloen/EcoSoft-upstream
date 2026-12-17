@@ -45,6 +45,8 @@ internal fun ReportLocationPicker(
     longitude: Double?,
     onDismiss: () -> Unit,
     onConfirm: (Double, Double) -> Unit,
+    endOfExtent: Boolean = false,
+    error: String? = null,
 ) {
     val initialViewport = remember {
         if (latitude != null && longitude != null) {
@@ -73,9 +75,10 @@ internal fun ReportLocationPicker(
                         Icon(EcoIcons.Close, contentDescription = "Cancelar selección")
                     }
                     Column(modifier = Modifier.padding(start = EcoSpacing.sm, end = EcoSpacing.md)) {
-                        Text("Marca el lugar del reporte", style = EcoType.titleMd)
+                        Text(if (endOfExtent) "Marca el final del tramo" else "Marca el lugar del reporte", style = EcoType.titleMd)
                         Text(
-                            "Mueve el mapa hasta que la punta del pin quede sobre el lugar.",
+                            if (endOfExtent) "Pon el pin donde termina la acumulación. El punto inicial ya quedó marcado."
+                            else "Mueve el mapa hasta ubicar el punto o el inicio de la acumulación.",
                             style = EcoType.bodySm,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -139,8 +142,9 @@ internal fun ReportLocationPicker(
                     modifier = Modifier.padding(EcoSpacing.page),
                     verticalArrangement = Arrangement.spacedBy(EcoSpacing.sm),
                 ) {
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = EcoType.bodySm) }
                     EcoPrimaryButton(
-                        text = "Confirmar este punto",
+                        text = if (endOfExtent) "Confirmar final del tramo" else "Confirmar este punto",
                         onClick = {
                             mapView?.mapCenter?.let { center ->
                                 onConfirm(center.latitude, center.longitude)

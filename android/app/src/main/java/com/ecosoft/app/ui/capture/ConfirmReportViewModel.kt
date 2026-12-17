@@ -201,8 +201,24 @@ class ConfirmReportViewModel @Inject constructor(
     }
 
     private fun saveLocation(latitude: Double, longitude: Double, accuracyM: Float?) {
-        editDraft { it.copy(latitude = latitude, longitude = longitude, accuracyM = accuracyM) }
+        editDraft { it.copy(latitude = latitude, longitude = longitude, accuracyM = accuracyM, extentEnd = null) }
     }
+
+    fun selectExtentEnd(latitude: Double, longitude: Double): Boolean {
+        val draft = _state.value.draft ?: return false
+        val startLatitude = draft.latitude ?: return false
+        val startLongitude = draft.longitude ?: return false
+        if (_state.value.sending || CaptureDraftValidator.validateLocation(latitude, longitude) != null) return false
+        val start = org.osmdroid.util.GeoPoint(startLatitude, startLongitude)
+        val end = org.osmdroid.util.GeoPoint(latitude, longitude)
+        if (start.distanceToAsDouble(end) !in 5.0..2_000.0) return false
+        locationJob?.cancel()
+        editDraft { it.copy(extentEnd = GeoPoint(latitude, longitude, null, 0)) }
+        _state.update { it.copy(locationLoading = false) }
+        return true
+    }
+
+    fun clearExtent() = editDraft { it.copy(extentEnd = null) }
 
     fun selectCategory(category: ReportCategory) {
         editDraft {

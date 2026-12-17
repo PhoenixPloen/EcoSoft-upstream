@@ -7,6 +7,7 @@ import {
   createClusterAt,
   findClusterWithin,
   lockGeoCell,
+  nearbyActiveReportIds,
   refreshClusterStats,
   recomputeReportInTx,
 } from '../priority/priority.repository.js';
@@ -70,6 +71,7 @@ export interface InsertReportInput {
   readonly latitude: number;
   readonly longitude: number;
   readonly accuracyM: number | null;
+  readonly extentEnd?: ReportRecord['extentEnd'];
   readonly capturedAt: Date;
   readonly severity: number;
   readonly notes: string | null;
@@ -95,6 +97,7 @@ export interface ReportsTransaction {
   getCategoryForPriority(categoryId: number): Promise<CategoryForPriority | null>;
   recompute(reportId: string): Promise<boolean>;
   peerIds(clusterId: string, excludeId: string | null, limit?: number): Promise<string[]>;
+  nearbyIds?(reportId: string): Promise<string[]>;
   refreshCluster(clusterId: string, touchLastSeen?: boolean): Promise<void>;
   getReport(id: string): Promise<ReportRecord | null>;
   lockReport(id: string): Promise<boolean>;
@@ -124,6 +127,8 @@ const REPORT_SELECT = `r.id,
        ST_Y(r.geom::geometry) AS latitude,
        ST_X(r.geom::geometry) AS longitude,
        r.accuracy_m,
+       ST_Y(ST_EndPoint(r.extent::geometry)) AS extent_latitude,
+       ST_X(ST_EndPoint(r.extent::geometry)) AS extent_longitude,
        r.captured_at,
        r.severity,
        r.notes,
@@ -161,7 +166,9 @@ const REPORT_SELECT = `r.id,
        cl.active_count AS cluster_active_count,
        ST_Y(cl.centroid::geometry) AS cluster_latitude,
        ST_X(cl.centroid::geometry) AS cluster_longitude,
-       (SELECT round(GREATEST(0, min(ST_Distance(r.geom, z.center) - z.radius_m))::numeric, 1)
+       (SELECT round(min(CASE
+            WHEN z.footprint IS NULL THEN GREATEST(0, ST_Distance(r.footprint, z.center) - z.radius_m)
+            ELSE ST_Distance(r.footprint, z.footprint) END)::numeric, 1)
           FROM sensitive_zones z
          WHERE z.is_active) AS distance_to_nearest_zone_m`;
 
@@ -183,6 +190,8 @@ interface RawReportRow extends Record<string, unknown> {
   readonly latitude: number;
   readonly longitude: number;
   readonly accuracy_m: number | null;
+  readonly extent_latitude: number | null;
+  readonly extent_longitude: number | null;
   readonly captured_at: Date;
   readonly severity: number;
   readonly notes: string | null;
@@ -284,6 +293,9 @@ function mapReport(row: RawReportRow): ReportRecord {
     latitude: row.latitude,
     longitude: row.longitude,
     accuracyM: row.accuracy_m,
+    ...(row.extent_latitude === null || row.extent_longitude === null
+      ? {}
+      : { extentEnd: { latitude: row.extent_latitude, longitude: row.extent_longitude } }),
     capturedAt: row.captured_at,
     severity: row.severity,
     notes: row.notes,
@@ -346,7 +358,7 @@ function buildWhere(filter: ReportListFilter): WhereClause {
   if (filter.bbox !== undefined) {
     const { minLng, minLat, maxLng, maxLat } = filter.bbox;
     clauses.push(
-      `r.geom && ST_MakeEnvelope(${add(minLng)}, ${add(minLat)}, ${add(maxLng)}, ${add(maxLat)}, 4326)::geography`,
+      `r.footprint && ST_MakeEnvelope(${add(minLng)}, ${add(minLat)}, ${add(maxLng)}, ${add(maxLat)}, 4326)::geography`,
     );
   }
   if (filter.priorities !== undefined && filter.priorities.length > 0) {
@@ -366,7 +378,7 @@ function buildWhere(filter: ReportListFilter): WhereClause {
       `EXISTS (SELECT 1 FROM sensitive_zones z
                 WHERE z.id = ${add(filter.zoneId)}::uuid
                   AND z.is_active
-                  AND ST_DWithin(r.geom, z.center, z.radius_m + ${add(filter.zoneInfluenceM ?? 500)}))`,
+                  AND ecosoft_zone_within(r.footprint, z.footprint, z.center, z.radius_m, ${add(filter.zoneInfluenceM ?? 500)}))`,
     );
   }
   if (filter.from !== undefined) {
@@ -541,6 +553,13 @@ export class PgReportsRepository implements ReportsRepository {
         recompute: (reportId) => recomputeReportInTx(client, reportId, this.priority),
         peerIds: (clusterId, excludeId, limit) =>
           clusterPeerIds(client, clusterId, excludeId, limit),
+        nearbyIds: (reportId) =>
+          nearbyActiveReportIds(
+            client,
+            reportId,
+            this.priority.config.radiusM,
+            this.priority.config.windowDays,
+          ),
         refreshCluster: (clusterId, touchLastSeen) =>
           refreshClusterStats(client, clusterId, touchLastSeen ?? false),
         getReport: (id) => fetchReport(client, id),
@@ -578,10 +597,12 @@ export class PgReportsRepository implements ReportsRepository {
       `INSERT INTO reports
          (user_id, client_uuid, category_id, image_key, thumb_key, image_width, image_height,
           image_bytes, geom, accuracy_m, captured_at, severity, notes, ai_labels, ai_suggested,
-          cluster_id)
+          cluster_id, extent)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
                ST_SetSRID(ST_MakePoint($10, $9), 4326)::geography,
-               $11, $12, $13, $14, $15::jsonb, $16, $17)
+               $11, $12, $13, $14, $15::jsonb, $16, $17,
+               CASE WHEN $18::float8 IS NULL THEN NULL ELSE ST_SetSRID(ST_MakeLine(
+                 ST_MakePoint($10, $9), ST_MakePoint($19, $18)), 4326)::geography END)
        RETURNING id`,
       [
         input.userId,
@@ -601,6 +622,8 @@ export class PgReportsRepository implements ReportsRepository {
         JSON.stringify(input.aiLabels),
         input.aiSuggested,
         input.clusterId,
+        input.extentEnd?.latitude ?? null,
+        input.extentEnd?.longitude ?? null,
       ],
     );
     const row = result.rows[0];

@@ -128,10 +128,21 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
     const year = Number(dateParts.find((part) => part.type === 'year')!.value);
     const month = dateParts.find((part) => part.type === 'month')!.value;
     const day = dateParts.find((part) => part.type === 'day')!.value;
+    if (body.birthDate > `${year}-${month}-${day}`) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'La fecha de nacimiento no puede estar en el futuro.',
+        {
+          status: 422,
+          errors: [{ path: 'birthDate', message: 'Selecciona una fecha válida.' }],
+        },
+      );
+    }
     if (body.birthDate > `${year - 14}-${month}-${day}`) {
-      throw new AppError('VALIDATION_ERROR', 'Debes tener al menos 14 años.', {
+      const message = 'Pide ayuda a tu madre, padre o tutor para reportar desde su cuenta.';
+      throw new AppError('VALIDATION_ERROR', message, {
         status: 422,
-        errors: [{ path: 'birthDate', message: 'Debe tener al menos 14 años.' }],
+        errors: [{ path: 'birthDate', message }],
       });
     }
     if (!body.acceptedTerms) {

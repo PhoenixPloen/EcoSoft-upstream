@@ -37,6 +37,8 @@ data class DraftReportEntity(
     val nextAttemptAtEpochMs: Long? = null,
     val userId: String? = null,
     val updatedAtEpochMs: Long,
+    val endLatitude: Double? = null,
+    val endLongitude: Double? = null,
 )
 
 /** Raw JSON cache for the catalog (`GET /categories`, `GET /streams`). */

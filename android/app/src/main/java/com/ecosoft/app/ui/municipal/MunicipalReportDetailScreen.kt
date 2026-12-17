@@ -70,6 +70,7 @@ import com.ecosoft.app.domain.model.ReportDetail
 import com.ecosoft.app.domain.model.ReportStatus
 import com.ecosoft.app.ui.common.EcoAsyncImage
 import com.ecosoft.app.ui.map.EcoMapView
+import com.ecosoft.app.ui.map.drawReportExtent
 import com.ecosoft.app.ui.map.MapMarkerPainter
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -393,7 +394,10 @@ private fun BreakdownCard(breakdown: PriorityBreakdown) {
                 style = EcoType.bodySm,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            BreakdownRow("Severidad", "Una acumulación leve aporta 0 puntos, la moderada la mitad y la grave el máximo.",
+            BreakdownRow("Tipo de residuo", "Riesgo sanitario y ambiental asignado por el catálogo.",
+                breakdown.typeValue, breakdown.typeWeight)
+            HorizontalDivider()
+            BreakdownRow("Percepción ciudadana", "Aporte de lo que observó la persona que hizo el reporte.",
                 breakdown.severityScore, breakdown.severityWeight)
             HorizontalDivider()
             BreakdownRow("Cercanía a una zona sensible",
@@ -401,21 +405,11 @@ private fun BreakdownCard(breakdown: PriorityBreakdown) {
                     ?: "El aporte es cero cuando el punto queda fuera del área de influencia de las zonas sensibles.",
                 breakdown.proximityScore, breakdown.proximityWeight)
             HorizontalDivider()
-            BreakdownRow("Reportes cercanos",
-                if (breakdown.frequencyActiveReports <= 1) "El cálculo registró como máximo un reporte activo en este punto."
-                else "Hay ${breakdown.frequencyActiveReports} reportes activos en el mismo punto.",
+            val neighbors = (breakdown.frequencyActiveReports - 1).coerceAtLeast(0)
+            BreakdownRow("Recurrencia",
+                if (neighbors == 0) "No se registraron otros reportes cercanos en la ventana de cálculo."
+                else "Otros reportes cercanos considerados: $neighbors.",
                 breakdown.frequencyScore, breakdown.frequencyWeight)
-            if (breakdown.typeWeight > 0.0) {
-                HorizontalDivider()
-                BreakdownRow("Tipo de residuo", "Considera el peso asignado a esta categoría.",
-                    breakdown.typeValue, breakdown.typeWeight)
-            } else {
-                Text(
-                    "El tipo de residuo se usa para clasificar el reporte y tiene un peso de 0 % en este cálculo.",
-                    style = EcoType.bodySm,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 }
@@ -454,7 +448,12 @@ private fun LocationSection(detail: ReportDetail) {
             style = EcoType.titleMd,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        val markerColor = MaterialTheme.colorScheme.primary.toArgb()
+        if (detail.extentEnd != null) Text(
+            "La acumulación se extiende a lo largo del tramo marcado.",
+            style = EcoType.bodySm,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val markerColor = MaterialTheme.colorScheme.error.toArgb()
         EcoMapView(
             initialViewport = MapViewport(
                 north = detail.location.latitude + 0.003,
@@ -662,6 +661,7 @@ private fun StatusDialog(
 /** Static mini-map marker (mirrors the citizen detail card). */
 private fun MapView.addMunicipalMarker(detail: ReportDetail, color: Int) {
     if (overlays.any { it is Marker }) return
+    drawReportExtent(detail, color)
     overlays.add(
         Marker(this).apply {
             position = GeoPoint(detail.location.latitude, detail.location.longitude)

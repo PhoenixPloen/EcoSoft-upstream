@@ -57,6 +57,7 @@ import com.ecosoft.app.ui.common.EcoAsyncImage
 import com.ecosoft.app.ui.common.EcoShell
 import com.ecosoft.app.ui.common.MunicipalDestinations
 import com.ecosoft.app.ui.home.formatRelative
+import com.ecosoft.app.ui.map.priorityColor
 import kotlin.math.roundToInt
 
 /** Municipal prioritized inbox (D7-T2). */
@@ -100,10 +101,10 @@ fun MunicipalInboxScreen(
             EcoCard(
                 modifier = Modifier.padding(horizontal = EcoSpacing.page, vertical = EcoSpacing.xs).fillMaxWidth(),
             ) {
-                Text("Bandeja de reportes", style = EcoType.headlineMd)
+                Text("Atención de reportes", style = EcoType.headlineMd)
                 val total = if (state.total == 1) "1 reporte" else "${state.total} reportes"
                 Text(
-                    if (state.loading) "Actualizando bandeja…" else "$total · Mayor puntaje primero",
+                    if (state.loading) "Actualizando reportes…" else "$total · Mayor prioridad primero",
                     style = EcoType.bodySm,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -136,11 +137,7 @@ fun MunicipalInboxScreen(
                     viewModel.applyFilters(state.filters.copy(priorities = emptySet()))
                 })
                 Priority.entries.forEach { priority ->
-                    val color = when (priority) {
-                        Priority.HIGH -> EcoTheme.colors.priorityHigh
-                        Priority.MEDIUM -> EcoTheme.colors.priorityMedium
-                        Priority.LOW -> EcoTheme.colors.priorityLow
-                    }
+                    val color = priorityColor(priority)
                     FilterPill(priority.label, priority in state.filters.priorities, {
                         viewModel.togglePriority(priority)
                     }, indicatorColor = color)

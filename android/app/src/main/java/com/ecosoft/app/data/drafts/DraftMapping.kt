@@ -33,6 +33,8 @@ object DraftMapping {
             nextAttemptAtEpochMs = draft.nextAttemptAtEpochMs,
             userId = draft.userId,
             updatedAtEpochMs = now,
+            endLatitude = draft.extentEnd?.latitude,
+            endLongitude = draft.extentEnd?.longitude,
         )
 
     fun toDomain(entity: DraftReportEntity): ReportDraft = ReportDraft(
@@ -59,6 +61,9 @@ object DraftMapping {
         attempts = entity.attempts,
         nextAttemptAtEpochMs = entity.nextAttemptAtEpochMs,
         userId = entity.userId,
+        extentEnd = if (entity.endLatitude != null && entity.endLongitude != null) {
+            com.ecosoft.app.domain.model.GeoPoint(entity.endLatitude, entity.endLongitude, null, 0)
+        } else null,
     )
 
     fun encodeLabels(labels: List<DetectedLabel>): String =
