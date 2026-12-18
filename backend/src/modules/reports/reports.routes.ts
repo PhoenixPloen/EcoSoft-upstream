@@ -80,6 +80,7 @@ const PrioritizedQuerySchema = ListQuerySchema.extend({
 const ZonesQuerySchema = z.object({
   bbox: z.string().optional(),
   near: z.string().optional(),
+  geometry: z.enum(['true', 'false']).optional(),
 });
 
 function fieldError(path: string, message: string): AppError {
@@ -423,6 +424,7 @@ export function createReportsRouter(deps: ReportsRouterDeps): Router {
       await deps.zones.list({
         ...(bbox === undefined ? {} : { bbox }),
         ...(near === undefined ? {} : { near }),
+        ...(query.geometry === 'false' ? { includeGeometry: false } : {}),
       }),
     );
   });

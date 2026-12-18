@@ -41,7 +41,10 @@ interface MunicipalApi {
     suspend fun districts(): Response<List<MunicipalDistrict>>
 
     @GET("zones")
-    suspend fun zones(): Response<List<ZoneDto>>
+    suspend fun zones(
+        @Query("bbox") bbox: String? = null,
+        @Query("geometry") geometry: Boolean? = null,
+    ): Response<List<ZoneDto>>
 
     @POST("zones")
     suspend fun createZone(@Body body: CreateZoneRequest): Response<ZoneDto>

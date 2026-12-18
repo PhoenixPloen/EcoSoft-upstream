@@ -143,6 +143,7 @@ fun ZonesScreen(
                     zoom = 15.5f,
                 ),
                 modifier = Modifier.fillMaxSize(),
+                onViewportChanged = viewModel::updateViewport,
                 onMapReady = { mapView = it },
             )
 
@@ -243,7 +244,7 @@ fun ZonesScreen(
             ) {
                 item {
                     Text(
-                        text = "Zonas sensibles",
+                        text = "Zonas visibles en el mapa",
                         style = EcoType.headlineMd,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(vertical = EcoSpacing.sm),
@@ -294,14 +295,21 @@ fun ZonesScreen(
                         }
                     }
                 }
-                if (state.zones.isEmpty()) {
+                if (state.loading || state.error != null || state.zones.isEmpty()) {
                     item {
                         Text(
-                            text = "Todavía no hay zonas. Agrega la primera con el botón +.",
+                            text = when {
+                                state.loading -> "Buscando zonas cercanas…"
+                                state.error != null -> "No se pudieron cargar las zonas. Vuelve a intentarlo."
+                                else -> "No hay zonas registradas en esta parte del mapa."
+                            },
                             style = EcoType.bodyMd,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(EcoSpacing.md),
                         )
+                        if (state.error != null) {
+                            EcoTextAction(text = "Reintentar", onClick = { viewModel.load() })
+                        }
                     }
                 }
                 item { Spacer(Modifier.height(EcoSpacing.xl)) }

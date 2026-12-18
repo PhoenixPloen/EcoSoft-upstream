@@ -82,7 +82,11 @@ class MunicipalRepositoryImpl @Inject constructor(
     }
 
     override suspend fun zones(): List<SensitiveZone> = withErrorMapping {
-        requireBody(api.zones()).map { it.toDomain() }
+        requireBody(api.zones(geometry = false)).map { it.toDomain() }
+    }
+
+    override suspend fun zonesIn(bbox: String): List<SensitiveZone> = withErrorMapping {
+        requireBody(api.zones(bbox)).map { it.toDomain() }
     }
 
     override suspend fun createZone(

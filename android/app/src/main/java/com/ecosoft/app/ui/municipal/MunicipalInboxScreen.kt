@@ -118,7 +118,7 @@ fun MunicipalInboxScreen(
                 state.zones.firstOrNull { state.municipality == null && it.isSanMarcosPilot }?.let { zone ->
                     val pilotSelected = state.filters.zoneId == zone.id
                     Text(
-                        text = "Municipalidad Metropolitana de Lima · Piloto Cercado",
+                        text = "Bandeja municipal · Lima y Callao",
                         style = EcoType.labelLg,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

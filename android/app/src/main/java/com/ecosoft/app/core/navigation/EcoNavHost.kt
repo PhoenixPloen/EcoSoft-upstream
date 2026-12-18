@@ -178,6 +178,7 @@ fun EcoNavHost() {
         ) {
             composable(Destinations.CITIZEN_HOME) {
                 HomeScreen(
+                    onOpenRewards = { navController.navigate(Destinations.REWARDS) { launchSingleTop = true } },
                     selectedRoute = Destinations.CITIZEN_HOME,
                     onSelect = onTabSelect,
                     onStartCapture = {

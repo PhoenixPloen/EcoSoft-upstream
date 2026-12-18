@@ -363,6 +363,12 @@ client-provided `typeWeight` or `stream`.
    - returns **201** (or **200** on an idempotent replay) with `category.stream`
      and the full `priority.breakdown`.
 
+### Información pública y actividad ciudadana
+
+- Las páginas `/como-funciona`, `/privacidad` y `/terminos` están disponibles sin iniciar sesión. La página de funcionamiento muestra los pesos y umbrales que utiliza la API desplegada.
+- `GET /v1/rewards/summary` devuelve a la cuenta ciudadana su saldo, sus reportes enviados, los resueltos y los acreditados. Los borradores locales se consultan en Reportes guardados.
+- La migración `025_lima_metropolitana_sensitive_zones.sql` incorpora límites distritales referenciales del [INEI publicados por el MINAM](https://geoservidorperu.minam.gob.pe/arcgis/rest/services/Servicios_Riesgos_DGCCD/Limite_Distrital/MapServer/0) y zonas sensibles de [OpenStreetMap, ODbL](https://www.openstreetmap.org/copyright), con datos del [extracto de Perú de Geofabrik](https://download.geofabrik.de/south-america/peru.html). Las zonas conservan el contorno cuando existe. Los lugares representados por puntos tienen una referencia circular de 20 m. La cobertura depende de la cartografía y puede ampliarse desde el mapa municipal.
+
 ### Prioridad sanitaria y ambiental (v4)
 
 EcoSoft ayuda a la ciudadanía a comunicar acumulaciones y a la municipalidad a decidir dónde actuar primero para reducir la exposición a residuos en espacios públicos. El Decreto Legislativo 1278, artículo 30, respalda el criterio de peligrosidad del catálogo. La guía de la OMS sobre residuos sólidos y salud explica las vías de exposición y la mayor vulnerabilidad de los niños. Los pesos, distancias y umbrales de abajo son parámetros operativos del proyecto.

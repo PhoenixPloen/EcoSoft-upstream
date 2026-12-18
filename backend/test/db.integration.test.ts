@@ -77,6 +77,7 @@ describeDb('database migrations and seed (integration)', () => {
       '022_sensitive_zones_lima_central.sql',
       '023_sensitive_zones_lima_districts.sql',
       '024_deduplicate_hazard_alerts.sql',
+      '025_lima_metropolitana_sensitive_zones.sql',
     ]);
     for (const row of migrations.rows) {
       expect(row.checksum).toMatch(/^[0-9a-f]{64}$/);
