@@ -263,8 +263,6 @@ export class DefaultReportsService implements ReportsService {
           throw new Error('report disappeared after insert');
         }
 
-        // Hazardous waste must reach the municipal triage queue immediately:
-        // alert every municipal account in the same transaction as the report.
         if (priorityCategory.stream === 'peligroso') {
           await tx.enqueueHazardNotification({
             reportId,
@@ -374,6 +372,9 @@ export class DefaultReportsService implements ReportsService {
           newPriorityScore: report.priorityScore,
         },
       });
+      if (category.stream === 'peligroso' && before.category.stream.code !== 'peligroso') {
+        await tx.enqueueHazardNotification({ reportId: id, categoryLabel: report.category.name });
+      }
       return { report, history: await tx.getHistory(id) };
     });
   }

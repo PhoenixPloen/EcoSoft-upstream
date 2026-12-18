@@ -44,7 +44,7 @@ describe('hazardous-residue alert', () => {
     expect(copy.body.toLowerCase()).not.toContain('calle');
   });
 
-  it('enqueues the alert for every active municipal account in one transaction', async () => {
+  it('enqueues an alert in one transaction for eligible municipal staff', async () => {
     const calls: Array<{ sql: string; params: unknown[] }> = [];
     const client = {
       query: async (sql: string, params?: unknown[]) => {
@@ -64,6 +64,10 @@ describe('hazardous-residue alert', () => {
     const { sql, params } = call;
     expect(sql).toContain("u.role IN ('municipal', 'admin')");
     expect(sql).toContain("'hazard_report'");
+    expect(sql).toContain('ST_Intersects(d.boundary, r.footprint::geometry)');
+    expect(sql).toContain(
+      "ON CONFLICT (user_id, report_id) WHERE type = 'hazard_report' DO NOTHING",
+    );
     expect(sql).toContain('notification_outbox');
     expect(params[0]).toBe('11111111-1111-4111-8111-111111111111');
     expect(JSON.parse(String(params[3]))).toEqual({

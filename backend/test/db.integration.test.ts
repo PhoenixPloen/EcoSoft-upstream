@@ -66,6 +66,7 @@ describeDb('database migrations and seed (integration)', () => {
       '012_report_media.sql',
       '013_recycling_points.sql',
       '014_exposure_geometries.sql',
+      '014_hazard_notifications.sql',
       '015_recompute_health_priorities.sql',
       '016_san_marcos_pilot_zones.sql',
       '017_report_category_history.sql',
@@ -75,6 +76,7 @@ describeDb('database migrations and seed (integration)', () => {
       '021_waste_catalog_expansion.sql',
       '022_sensitive_zones_lima_central.sql',
       '023_sensitive_zones_lima_districts.sql',
+      '024_deduplicate_hazard_alerts.sql',
     ]);
     for (const row of migrations.rows) {
       expect(row.checksum).toMatch(/^[0-9a-f]{64}$/);
@@ -1183,7 +1185,7 @@ describeDb('D8 notifications outbox (integration)', () => {
       data: { reportId?: string; status?: string; type?: string };
     }>(
       `SELECT n.id, n.title, n.body, n.user_id, n.data
-       FROM notifications n WHERE n.report_id = $1`,
+       FROM notifications n WHERE n.report_id = $1 AND n.type = 'report_status'`,
       [report.id],
     );
     expect(notification.rows).toHaveLength(1);
@@ -1242,7 +1244,7 @@ describeDb('D8 notifications outbox (integration)', () => {
       `SELECT o.status, o.error
        FROM notification_outbox o
        JOIN notifications n ON n.id = o.notification_id
-       WHERE n.report_id = $1`,
+       WHERE n.report_id = $1 AND n.type = 'report_status'`,
       [report.id],
     );
     expect(outbox.rows[0]!.status).toBe('failed');
@@ -1260,7 +1262,7 @@ describeDb('D8 notifications outbox (integration)', () => {
       `SELECT o.status AS o_status, o.error AS o_error, n.id AS n_id
        FROM notification_outbox o
        JOIN notifications n ON n.id = o.notification_id
-       WHERE n.report_id = $1`,
+       WHERE n.report_id = $1 AND n.type = 'report_status'`,
       [report.id],
     );
     expect(rows.rows[0]!.o_status).toBe('failed');

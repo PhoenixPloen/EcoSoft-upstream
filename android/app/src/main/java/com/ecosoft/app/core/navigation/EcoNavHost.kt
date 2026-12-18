@@ -11,7 +11,6 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navDeepLink
 import androidx.navigation.navigation
 import com.ecosoft.app.domain.model.SessionState
 import com.ecosoft.app.domain.model.UserRole
@@ -90,7 +89,9 @@ fun EcoNavHost() {
                     }
                     val reportId = appViewModel.consumePendingReportId()
                     if (reportId != null) {
-                        navController.navigate(Destinations.reportDetail(reportId)) { launchSingleTop = true }
+                        navController.navigate(Destinations.notificationReport(reportId, state.user.role)) {
+                            launchSingleTop = true
+                        }
                     } else if (state.user.role == UserRole.CITIZEN && appViewModel.hasUnownedReports()) {
                         navController.navigate(Destinations.PENDING) { launchSingleTop = true }
                     }
@@ -115,9 +116,10 @@ fun EcoNavHost() {
     // pendingReportId and are consumed by the effect above.
     LaunchedEffect(deepLinkReport, sessionState) {
         if (deepLinkReport == null) return@LaunchedEffect
-        if (sessionState is SessionState.Authenticated) {
-            appViewModel.consumeDeepLinkEvent()?.let { reportId ->
-                navController.navigate(Destinations.reportDetail(reportId)) {
+        val role = (sessionState as? SessionState.Authenticated)?.user?.role
+        if (role != null) {
+            appViewModel.consumePendingReportId()?.let { reportId ->
+                navController.navigate(Destinations.notificationReport(reportId, role)) {
                     launchSingleTop = true
                 }
             }
@@ -456,8 +458,11 @@ fun EcoNavHost() {
             NotificationsScreen(
                 onBack = { navController.popBackStack() },
                 onOpenReport = { reportId ->
-                    navController.navigate(Destinations.reportDetail(reportId)) {
-                        launchSingleTop = true
+                    val role = (sessionState as? SessionState.Authenticated)?.user?.role
+                    if (role != null) {
+                        navController.navigate(Destinations.notificationReport(reportId, role)) {
+                            launchSingleTop = true
+                        }
                     }
                 },
             )
@@ -495,7 +500,6 @@ fun EcoNavHost() {
 
         composable(
             route = Destinations.REPORT_DETAIL,
-            deepLinks = listOf(navDeepLink { uriPattern = Destinations.DEEP_LINK_REPORT }),
         ) { backStackEntry ->
             val role = (sessionState as? SessionState.Authenticated)?.user?.role
             val reportId = backStackEntry.arguments?.getString("reportId").orEmpty()

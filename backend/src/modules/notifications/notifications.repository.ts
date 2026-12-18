@@ -174,10 +174,8 @@ export interface HazardNotificationInput {
 }
 
 /**
- * Alert every active municipal account (and admins) in the same transaction
- * that creates a hazardous report. A single INSERT ... SELECT keeps the alert
- * atomic with the report and writes one outbox row per recipient; the in-app
- * inbox is authoritative even when push delivery is disabled.
+ * Alert active staff who are responsible for the report. The same transaction
+ * saves each recipient's inbox item and schedules its push delivery.
  */
 export async function enqueueHazardNotification(
   client: PoolClient,
@@ -194,9 +192,18 @@ export async function enqueueHazardNotification(
        INSERT INTO notifications (user_id, report_id, type, title, body, data)
        SELECT u.id, $1, 'hazard_report', $2, $3, $4::jsonb
        FROM users u
+       JOIN reports r ON r.id = $1
        WHERE u.role IN ('municipal', 'admin')
          AND u.is_active
          AND u.deleted_at IS NULL
+         AND (
+           u.municipal_district_code IS NULL OR EXISTS (
+             SELECT 1 FROM municipal_districts d
+             WHERE d.code = u.municipal_district_code
+               AND ST_Intersects(d.boundary, r.footprint::geometry)
+           )
+         )
+       ON CONFLICT (user_id, report_id) WHERE type = 'hazard_report' DO NOTHING
        RETURNING id
      )
      INSERT INTO notification_outbox (notification_id)

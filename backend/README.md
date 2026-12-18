@@ -677,3 +677,9 @@ npm run db:add-municipal -- 150121 correo@dominio.institucional "Nombre de la cu
 Aplica primero `npm run db:migrate`. La aplicación utiliza el catálogo de la API al conectarse y contiene una copia de las 19 opciones para preparar borradores sin conexión. Los identificadores de las 12 categorías anteriores se mantuvieron.
 
 [Cartografía distrital de referencia](https://geoservidorperu.minam.gob.pe/arcgis/rest/services/Servicios_Riesgos_DGCCD/Limite_Distrital/MapServer/0) · [Datos de OpenStreetMap y licencia ODbL](https://www.openstreetmap.org/copyright).
+
+### Avisos de residuos peligrosos
+
+El alta de un residuo peligroso o la corrección de un reporte pendiente a ese tipo genera un aviso en la bandeja municipal. Las cuentas asignadas reciben el aviso si la geometría del reporte intersecta su distrito. Las cuentas autorizadas de alcance general conservan su cobertura. La bandeja guarda una sola alerta por destinatario y reporte, y las notificaciones de cambio de estado del ciudadano se conservan por separado.
+
+La aplicación abre la ficha según el rol de la sesión. La bandeja integrada funciona con la API y la base de datos. El envío de avisos del sistema requiere una configuración activa de Firebase Cloud Messaging.
